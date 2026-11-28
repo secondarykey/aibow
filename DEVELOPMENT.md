@@ -102,14 +102,20 @@ go run ./_cmd/dev server
 
 exe を作るときは `go run ./_cmd/dev build` です(画面をビルドしてから `go build` する。`go build` だけだと前にビルドした古い画面が入る)。仕組みは [_docs/features/0021-server-dev.md](_docs/features/0021-server-dev.md)。
 
-### 全部をビルドする
+### 全部をビルドしてインストールする
 
 ```bash
 go run _cmd/install.go
 ```
-リポジトリのフォルダで実行すると、画面のアプリ・aibow-server・aibow-mcp の3つを `_cmd/aibow/bin` に作ります。
+リポジトリのフォルダで実行すると、画面のアプリ・aibow-server・aibow-mcp の3つを `_cmd/aibow/bin` に作り、インストール先へコピーします。
 画面のパッケージが無ければ `npm install` → `wails3 build`(画面は `web/dist/app` に出る)→ その画面を埋め込む `aibow-server` と、`aibow-mcp` を `go build`、の順です(リリースと同じ付け方)。
-バージョンの反映・コミット・インストール先へのコピーはしません(次の `local:deploy`・`local:install` が行います)。要るのは Go・Node.js・wails3 です。
+ビルドが通ったら、インストール先から起動している3つを終わらせてから(起動中の exe は上書きできないため)、exe をコピーします。
+
+- インストール先は、次の「自分の PC にインストールする」の `_cmd/aibow/Taskfile.local.yml` の `DEPLOY_DEST` から読みます(`local:install` と同じ場所)。このファイルが無ければ、ビルドだけで終わります
+- `-lib` を付けると、llama.cpp の DLL(`Taskfile.local.yml` の `LIB_SRC`)もインストール先の `lib\` へコピーします(変わったファイルだけ)。llama.cpp の版を上げたときに使います
+- `-build-only` を付けると、ビルドだけで終わります(`local:deploy`・`local:install` が中で使います)
+
+バージョンの反映・コミットはしません(次の `local:deploy` が行います)。要るのは Go・Node.js・wails3 です。
 
 ## 確かめる
 
@@ -141,7 +147,7 @@ wails3 task local:deploy
 2. そのバージョンがリリース済み(`v0.1.0` のタグがある)なら、patch を1つ上げる(0.1.0 → 0.1.1)
 3. `version` の値を、`build/config.yml`・`frontend/package.json`・`frontend/package-lock.json`・exe に焼き込むバージョン情報(`build/windows/info.json` など)に反映する
    (`go run _cmd/version.go` → `npm install --package-lock-only` → `wails3 update build-assets -name aibow -binaryname aibow`)
-4. `go run _cmd/install.go` で `aibow.exe`・`aibow-server.exe`(画面を埋め込む)・`aibow-mcp.exe` を `bin\` に作る(上の「全部をビルドする」)
+4. `go run _cmd/install.go -build-only` で `aibow.exe`・`aibow-server.exe`(画面を埋め込む)・`aibow-mcp.exe` を `bin\` に作る(上の「全部をビルドしてインストールする」)
 5. 3 で変わったファイルだけをコミットする(作業中の他の変更は巻き込まない)
 6. `bin\` の exe(`aibow.exe`・`aibow-server.exe`・`aibow-mcp.exe`)と `lib\` をインストール先へコピーする(`lib\` は変わったファイルだけ)
 
