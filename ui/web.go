@@ -60,6 +60,8 @@ var browserMethods = []string{
 	// 会話
 	"Conversations", "Conversation", "Usage", "NewConversation", "DeleteConversation", "RenameConversation",
 	"SetExcluded", "UpdateConversationSettings", "SaveConversationSettings", "SetConversationInactive",
+	// 本文で探す(0072。自分の会話だけ。持ち主は保存先が絞る)
+	"SearchMessages",
 	// 会話の共有と管理者が読む(0018 の 11-2。管理者かは保存先が確かめる)
 	"SetConversationShare", "SharedConversations", "UserConversations", "Directory", "ReadConversation", "CopyShared",
 	// グループ(0031。管理者か、メンバーを変えるならそのグループの長かは保存先が確かめる)

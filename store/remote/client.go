@@ -132,6 +132,17 @@ func (c *Client) DiscardFile(ctx context.Context, id uuid.UUID) error {
 	return c.call(ctx, "DiscardFile", []any{id})
 }
 
+// SearchMessages は本文で探す(0072)。探すのは aibow-server の server.db で、当たった発言と抜き出しだけが届く。
+// この呼び出しを知らない古い aibow-server なら aibow.ErrSearchUnsupported(画面はエラーにせず、結果の欄に知らせる。決定事項 10)。
+// ConversationOnly と違って覚えない(aibow-server を新しくしたら、アプリを起動し直さなくても探せるように。探すのは打つのが止まったときだけで、往復は少ない)
+func (c *Client) SearchMessages(ctx context.Context, q aibow.SearchQuery) (hits []aibow.SearchHit, err error) {
+	err = c.call(ctx, "SearchMessages", []any{q}, &hits)
+	if unknownMethod(err) {
+		return nil, aibow.ErrSearchUnsupported
+	}
+	return hits, err
+}
+
 func (c *Client) AddCompaction(ctx context.Context, comp aibow.Compaction) error {
 	return c.call(ctx, "AddCompaction", []any{comp})
 }

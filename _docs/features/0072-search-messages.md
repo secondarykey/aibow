@@ -1,6 +1,6 @@
 # 0072: 会話の中身(発言の本文)で探す
 
-- 状態: ⬜ 未着手(仕様を決めた。Code が実装する)
+- 状態: 🔧 作業中
 - ロードマップ: ロードマップの外(TODO.md の「会話とエージェント」の「会話の検索」)
 - 決めた日: 2026-11-30(Chat でユーザーと決めた。Chat が `store/migrate.go`・`store/AGENTS.md`・`store.go`・`store/remote/client.go`・`_docs/conversations.md`・
   `_cmd/aibow/frontend/src/components/ConversationList.tsx`・`conversationGroups.ts`・`ChatView.tsx`・`pinnedQuestion.ts` を読んで、今の作りを確かめた)
