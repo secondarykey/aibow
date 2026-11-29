@@ -119,9 +119,17 @@
   `chat.css`(`main` から返事の下の行まで)・`list.css`(`nav.conversations` から会話の印まで)・`settings.css`(`.op-scope` からサーバーのタブまで)・
   `composer.css`(`footer` から入力欄の上の帯・worktree の差分・トーストまで)・`profile.css`(「---- プロファイル」から)・`login-share.css`(ログインの画面・起動し直しての画面・共有)。
   ログインと共有は別のテーマだが、7つに収めるため最後の2つの区切りを1つにした。各ファイルの頭に、import の順を変えない理由と中身を書いた
+- C(決定事項 12・13):構造体は `auth.authHTTP`(`s`・`required`・`lim`)と `adminHTTP`(`st`・`initial`)。中身の変数は `h.s`・`h.required`・`h.lim`・`h.st`・`h.initial` に書き換えただけ。
+  メソッドの名前は auth が `me`・`login`・`logout`・`token`・`revokeToken`・`checkLink`・`link`・`password`・`display`・`email`・`notFound`、
+  admin が `users`・`addUser`・`resetLink`・`newKey`・`dropKey`・`disable`・`display`・`email`・`remove`・`notFound`
+  (admin は中で呼ぶ関数 `createUser`・`resetPassword` などと同じ名前にすると読み違えるので、別の名前にした)。HandleFunc の上にあったコメントは、メソッドのコメントの後ろに移した
 
 ## 経過
 
 - 2026-11-30:決定事項 2〜15 をユーザーに見せ、「案のまま進める」と確かめた
 - 2026-11-30 D:`style.css`(1,231 行)を7つに分けた。`vite build` の CSS は、縮めたもの(本番)がバイトまで同じ。縮めないものは各ファイルの頭のコメントだけが増えた。
   `style.css` を指していたコメント(`AdminView`・`ConfirmChip`・`ConversationList`・`DeleteButton`・`TitleBar`・`theme.ts`)と、`_docs/rendering.md`・`_docs/ui.md` の参照を新しいファイルに直した(済んだ仕様の中の `style.css` は当時の記録なので直さない)
+- 2026-11-30 C:`Handler`(279 行)・`adminHandler`(150 行)を URL の表だけにした(それぞれ 15 行・14 行)。移した中身は、`h.` を付けたほかは行ごとに同じ(行の集まりを比べた)。
+  `go test ./auth` は通る。**見つけたこと(直していない)**:`go test ./_cmd/aibow-server` の `TestResolveOrder` が、分ける前(`df59bf9`)でも落ちる。
+  got と want の表示は同じで、`reflect.DeepEqual` が違うと言う(空の map・スライスと nil の違いらしい。0065 で `Workspaces` を足したあたりから)。
+  `go test ./...` は `_cmd` を含まないので、AGENTS.md の確認方法では見つからない。別の課題にするかをユーザーに聞く
