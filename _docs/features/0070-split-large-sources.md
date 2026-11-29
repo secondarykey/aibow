@@ -123,6 +123,10 @@
   メソッドの名前は auth が `me`・`login`・`logout`・`token`・`revokeToken`・`checkLink`・`link`・`password`・`display`・`email`・`notFound`、
   admin が `users`・`addUser`・`resetLink`・`newKey`・`dropKey`・`disable`・`display`・`email`・`remove`・`notFound`
   (admin は中で呼ぶ関数 `createUser`・`resetPassword` などと同じ名前にすると読み違えるので、別の名前にした)。HandleFunc の上にあったコメントは、メソッドのコメントの後ろに移した
+- B(決定事項 10・11):`src/chatEvents.ts` に、1回の送信の値 `RunState`・useChat の中のものをまとめた `RunDeps`(`rs.d`)・`applyEvent(rs, ev)` と、
+  `show`・`liveProcess`・`reopen`・`done`・`showError` と、5 行を超える case の `onDone`・`onCompact`・`onReply`・`onConfirm`・`onToolResult`・`onThinking`・`onContent` を置いた。
+  `Live`・`ErrorNote`・`secSince`・`elideText` も、イベントの処理が使うので一緒に移した。
+  `RunState` には `l.userItemId` とは別に、run の引数の `userItemId` を持たせた(`showError` が「作り直す」を出すかに使うのは引数のほう。`l.userItemId` は会話を開き直すと null になる)
 
 ## 経過
 
@@ -133,3 +137,4 @@
   `go test ./auth` は通る。**見つけたこと(直していない)**:`go test ./_cmd/aibow-server` の `TestResolveOrder` が、分ける前(`df59bf9`)でも落ちる。
   got と want の表示は同じで、`reflect.DeepEqual` が違うと言う(空の map・スライスと nil の違いらしい。0065 で `Workspaces` を足したあたりから)。
   `go test ./...` は `_cmd` を含まないので、AGENTS.md の確認方法では見つからない。別の課題にするかをユーザーに聞く
+- 2026-11-30 B:`run`(約 225 行)を約 60 行にした(始める → `rs` を組む → 呼ぶ → 待つ → 片付ける)。useCallback の依存と、`listener.current` を差し替える時機(呼ぶ前・終わったら null)は同じ。`tsc` は通る。画面での確認は A のあとにまとめて行う
