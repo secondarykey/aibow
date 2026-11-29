@@ -15,6 +15,17 @@
 //	useChat          … 送信・今すぐ要約・停止(Go の ChatService.Send / Compact と chat イベント)
 //	useAppSettings   … アプリの設定(GPU の層数)と新しい会話の既定(会話の上限・返事の上限も入る)
 //
+// App のための部分は app/ に分けてある(0070)。App はこれらと部品を呼んで並べる:
+//
+//	useScreenErrors        … 画面のエラーを、設定などの画面に出すか会話の表示に出すか
+//	useStartup             … 起動の読み込みと、いつ読み直すか(aibow-server に戻った・つなぎ直した・ウィンドウに戻った など)
+//	useSharedConversations … ほかの人の会話の一覧と、読んでいる会話
+//	useViews               … 会話の場所に何を出すか(設定・管理・会話の設定・worktree の差分)と、その切り替え
+//	useListPanel           … 会話の一覧の開け閉めと幅・F2 で名前を変える
+//	useToolContext         … MCP のサーバー・ワークスペースと、開いている会話のツールが動く場所
+//	useConversationNotices … 見ていない会話の様子のトースト
+//	ChatInput(components/)… 入力欄とその上の帯・下のモデルの選択とメーター
+//
 // 会話の履歴と設定は Go が SQLite に保存している。画面は表示と入力に専念する。
 // Go のメソッドは、wails3 generate bindings が作った frontend/bindings の関数として呼ぶ。
 import { useCallback, useEffect, useState } from "react";
@@ -27,8 +38,6 @@ import { NIL, useConversations } from "./useConversations";
 import { useChat } from "./useChat";
 import { useAttachments } from "./attachments";
 import { useAppSettings } from "./useAppSettings";
-import { ModelBar } from "./components/ModelBar";
-import { Meter } from "./components/Meter";
 import { TitleBar } from "./components/TitleBar";
 import { ConversationList } from "./components/ConversationList";
 import { Splitter } from "./components/Splitter";
@@ -38,13 +47,9 @@ import { SettingsView } from "./components/SettingsView";
 import { AdminView, canAdmin } from "./components/AdminView";
 import { ConversationSettingsView } from "./components/ConversationSettingsView";
 import { ReadView } from "./components/ReadView";
-import { Composer } from "./components/Composer";
-import { BrowserOnlyFolderNote, FolderBar, WorkspaceBar } from "./components/WorkspaceBar";
-import { ToolBar } from "./components/ToolBar";
-import { WorktreeBar } from "./components/WorktreeBar";
 import { WorktreeDiff } from "./components/WorktreeDiff";
+import { ChatInput } from "./components/ChatInput";
 import { useWorktree } from "./worktree";
-import { LuSettings } from "react-icons/lu";
 import { ChatService, isBrowser } from "./backend";
 import { useUnsaved } from "./unsaved";
 import { useScreenErrors } from "./app/useScreenErrors";
@@ -57,7 +62,6 @@ import { useToolContext } from "./app/useToolContext";
 import { ImeFocusRelay } from "./imeFocus";
 import { errorMessage, operationEvents } from "./errors";
 import { setTheme } from "./theme";
-import { FIX, fixedTitle, lockOf, locked } from "./profileRules";
 
 export default function App() {
   // 生成とモデルの読み込みは同時にできない(Go 側のコンテキストが1つしかないため)
@@ -115,119 +119,38 @@ export default function App() {
   const list = useListPanel({ offChat, currentId, unavailable });
   const { wideOpen, overlay, setListOpen, onToggleOpen, listWidth, renamingId, setRenamingId, endRename } = list;
 
-
-  // 送信できない理由。別の会話で生成中なら、会話を読むことはできるが送信はできない
-  const blockedReason =
-    busy === "generating" && chat.generatingId !== currentId ? "別の会話で返事を生成中です"
-      : busy === "generating" ? "返事を生成中です"
-        : busy === "loading" ? "モデルを読み込み中です"
-          : undefined;
-
-  // 入力欄とモデルの選択。チャットの画面では下に、新しい会話の画面では真ん中に出す
-  const canSend = busy === "idle" && (convs.current !== null || convs.draft !== null);
   // 開いている会話の設定(新しい会話の画面では、これから作る会話の設定 = 選んだプロファイルの写し)
   const settings = convs.current?.conversation.settings ?? convs.draft;
   // worktree で作業するか(0039)。アプリだけ。作るのは送信の途中なので、状態は Go の知らせで取り直す(worktree.ts)
   const worktree = useWorktree(convs.current?.conversation.id ?? null, isBrowser ? null : settings ?? null, addError);
   // 開いている会話のプロファイル(新しい会話の画面では、選んだプロファイル)。固定・使えないを画面に出すため(0014)
   const profile = convs.current ? convs.current.profile : convs.profiles.find(i => i.profile.id === convs.draftProfile)?.profile ?? null;
-  const lock = lockOf(profile);
   // 会話のツールが使うもの(MCP のサーバー・ワークスペース)と、開いている会話のツールが動く場所(app/useToolContext.ts)
   const tools = useToolContext({ convs, currentId, settings, profile, addError });
-  const { mcpServers, reloadMcp, workspaces, reloadWorkspaces, serverWorkspace, browserOnlyWorkspace, workDir, convServers } = tools;
+  const { mcpServers, reloadMcp, workspaces, reloadWorkspaces, serverWorkspace, workDir, convServers } = tools;
+  // 入力欄とモデルの選択。チャットの画面では下に、新しい会話の画面では真ん中に出す(components/ChatInput.tsx)
   const input = (
-    <>
-      <Composer
-        text={text}
-        onTextChange={setText}
-        canSend={canSend}
-        blockedReason={blockedReason}
-        home={home}
-        focusKey={focusKey}
-        onSend={async t => {
-          // 送れなかった(発言が保存されなかった)ら、打った文と読み込んだファイルを入力欄に戻す。その間に打ち始めていたら、そちらを残す
-          const files = attachments.take();
-          if (!(await chat.send(t, files))) {
-            setText(cur => cur || t);
-            attachments.restore(files);
-          }
-        }}
-        files={attachments.files}
-        onAddFiles={fs => void attachments.add(fs)}
-        onRemoveFile={attachments.remove}
-        top={settings && (
-          // 入力欄の上: ワークスペースと、この会話のツール(どちらも会話ごとの設定)。
-          // ブラウザの会話はワークスペースを選ばない(ツールはサーバーの PC で動くため。0024 の決定事項 17)。
-          // 配られたプロファイルにサーバーのワークスペースがあれば、その名前を押せない形で出す(決定事項 26・0065 の決定事項 19)。
-          // サーバーモードのアプリも同じで、そのときは手元のワークスペースと worktree を出さない(0067 の決定事項 2)
-          <div className="composer-top">
-            {serverWorkspace && <FolderBar name={serverWorkspace} />}
-            {!isBrowser && !serverWorkspace && (
-              <WorkspaceBar
-                workspaces={workspaces.workspaces ?? []}
-                selected={settings.workspace ?? ""}
-                onChange={workspace => {
-                  convs.updateSettings({ workspace });
-                  focusInput();
-                }}
-                onCreated={reloadWorkspaces}
-                onNotice={text => toasts.notify(text)}
-                onError={addError}
-              />
-            )}
-            {browserOnlyWorkspace && <BrowserOnlyFolderNote name={browserOnlyWorkspace} />}
-            {!isBrowser && !serverWorkspace && settings.workspace && worktree.state && (
-              <WorktreeBar
-                state={worktree.state}
-                on={!!settings.worktree}
-                changes={worktree.changes}
-                onToggle={on => {
-                  convs.updateSettings({ worktree: on });
-                  focusInput();
-                }}
-                onOpenDiff={() => setDiffOpen(true)}
-              />
-            )}
-            <ToolBar
-              builtinOn={!settings.builtin_off}
-              servers={convServers}
-              selected={settings.mcp_servers ?? []}
-              workDir={workDir}
-              profile={profile}
-              onBuiltinChange={on => convs.updateSettings({ builtin_off: !on })}
-              onServersChange={mcp_servers => convs.updateSettings({ mcp_servers })}
-            />
-          </div>
-        )}
-      />
-      <ModelBar
-        models={models}
-        disabled={busy !== "idle"}
-        size={settings ? settings.history_tokens + settings.reply_tokens : undefined}
-        selected={settings?.model || undefined}
-        lockReason={lock && locked(lock, FIX.model) ? fixedTitle(lock) : undefined}
-        // 選ぶのは「この会話のモデル」(新しい会話の画面では、これから作る会話のモデル。0014 の 3)。
-        // 選んでも読み込まず、会話のモデルを変えるだけ。読み込むのは送信(作り直す・今すぐ要約も)の前(Go の ensureModel)。
-        // aibow-server 越しでは、選んだときに読み込んでも送信までにほかの人に入れ替えられることがあり、どのみち読み直すため
-        // (0014 の「あとから決めたこと(2026-10-31)」)。それまでは枠の破線と吹き出しで見せる
-        onSelect={id => convs.updateSettings({ model: id })}
-      >
-        {convs.current && (
-          // summary の会話では、メーターのトークン数を押すと今すぐ要約する(最近の発言は会話の上限の半分まで残す)
-          <>
-            <Meter
-              usage={convs.current.usage}
-              onCompact={convs.current.conversation.settings.compact === "summary" ? chat.compact : undefined}
-              compactDisabled={busy !== "idle"}
-            />
-            {/* 会話の設定。会話の一覧を畳んでいても開けるよう、一覧ではなくここに置く(2026-10-15、ユーザーの指示) */}
-            <button className="icon-btn conv-settings" title="会話の設定" disabled={unavailable} onClick={() => openConvSettings()}>
-              <LuSettings />
-            </button>
-          </>
-        )}
-      </ModelBar>
-    </>
+    <ChatInput
+      text={text}
+      setText={setText}
+      busy={busy}
+      home={home}
+      focusKey={focusKey}
+      focusInput={focusInput}
+      currentId={currentId}
+      convs={convs}
+      chat={chat}
+      models={models}
+      attachments={attachments}
+      settings={settings}
+      profile={profile}
+      tools={tools}
+      worktree={worktree}
+      onOpenDiff={() => setDiffOpen(true)}
+      openConvSettings={openConvSettings}
+      notify={text => toasts.notify(text)}
+      addError={addError}
+    />
   );
 
   // タイトルバーに出す名前は一覧から取る(名前の変更や最初の送信で付いたタイトルが、すぐ反映されるように)
@@ -239,7 +162,6 @@ export default function App() {
   useEffect(() => {
     if (isBrowser) document.title = currentId ? `${convTitle} - AIBow` : "AIBow";
   }, [currentId, convTitle]);
-
 
   // 見ていない会話の様子をトーストで知らせる(app/useConversationNotices.ts)
   useConversationNotices({ list: convs.list, toasts, onOpen, ended: chat.ended, confirmingId: chat.confirmingId, currentId });
