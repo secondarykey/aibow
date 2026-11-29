@@ -1,0 +1,84 @@
+/* 画面の CSS は main.tsx が import する順(base → chat → list → settings → composer → profile → login-share)に並べる。
+   同じ強さのルールは後に書いたものが勝つので、順を変えると見た目が変わる(0070。分ける前の style.css の上から順に切っただけ)。
+   ここ: ログインの画面・「起動し直してください」の画面・会話の共有と人を選ぶ部品 */
+
+/* ログインの画面(ブラウザでログインが要るとき。0017 の 10-1)。画面の中央に、名前・パスワード・ボタンだけ */
+.login { flex: 1; display: flex; align-items: center; justify-content: center; background: var(--bg); }
+.login-box {
+  position: relative;
+  width: 280px; display: flex; flex-direction: column; gap: 10px; padding: 28px 24px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+}
+.login-title { margin: 0 0 8px; text-align: center; font-size: 22px; font-weight: 600; }
+.login-box input {
+  font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+}
+.login-box input:focus { outline: none; border-color: var(--accent); }
+.login-box button { padding: 8px 12px; font-size: 14px; }
+/* ログインの画面の設定(デスクトップのアプリだけ。0047)。箱の右下の歯車(2026-11-21、ユーザーの指示)。
+   箱の下の余白を広げ、ログインのボタンやお知らせと重ならないようにする */
+.login-box.with-settings { padding-bottom: 40px; }
+.login-box .login-settings { position: absolute; bottom: 4px; right: 8px; padding: 4px; } /* 少し下へ(2026-11-23、ユーザーの指示) */
+.login-error { color: var(--error); font-size: 13px; }
+.login-note { color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.login-note code { display: block; margin-top: 4px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; white-space: nowrap; overflow-x: auto; color: var(--text); }
+/* 「起動し直してください」の画面(0051 の決定事項 3)。ログインの箱と同じ形で、ボタンは置かず、警告の色のお知らせだけ */
+.login-box.restart-box { width: 340px; }
+.restart-note {
+  display: flex; gap: 8px; padding: 10px 12px; border-radius: 6px; font-size: 14px; line-height: 1.6; color: var(--text);
+  background: color-mix(in srgb, var(--warn) 12%, transparent); border-left: 3px solid var(--warn);
+}
+.restart-note .icon { flex-shrink: 0; margin-top: 4px; color: var(--warn); }
+/* ログインの期限が切れてログインの画面に戻ったときの1行(0057)。同じ警告の形を、ログインの箱に合わせて小さく */
+.restart-note.login-expired { padding: 8px 10px; font-size: 13px; }
+.restart-note.login-expired .icon { margin-top: 3px; }
+
+/* 会話の共有と管理者が読む(0018 の 11-2)。ほかの人に共有された会話は自分の会話と同じ一覧に混ぜ、同じ共有のアイコンを強調の色にして見分ける(0055) */
+.share-mark { flex-shrink: 0; margin-left: 4px; color: var(--muted); font-size: 12px; vertical-align: -1px; }
+.share-mark.received, .read-banner .received { color: var(--accent); }
+/* 共有された会話の行:名前は省略して縮め、持ち主の名前は右に残す(0055 の未決事項 2) */
+.conversation.shared .title { display: flex; align-items: center; }
+.conversation.shared .title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.shared-owner { flex-shrink: 0; max-width: 45%; margin-left: 6px; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.admin-notice { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: var(--muted); white-space: nowrap; cursor: help; }
+.admin-notice.icon { justify-content: center; padding: 6px 0; }
+.admin-notice.row { padding: 4px 12px 0; border-top: 1px solid var(--border); }
+.read-banner { display: flex; align-items: center; gap: 6px; padding: 6px 16px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--border); background: var(--panel); }
+.read-banner.admin { color: var(--warn); }
+.read-footer { display: flex; justify-content: center; }
+.read-footer button { display: inline-flex; align-items: center; gap: 6px; }
+/* 人を選ぶ部品(SharePicker.tsx。0031)。会話の共有とプロファイルの配るで同じもの */
+.share-picker { margin-top: 10px; }
+.share-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.share-line label[for] { margin: 0; }
+.share-line select { width: auto; }
+.share-now { color: var(--muted); font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-edit { font-size: 12px; padding: 2px 8px; }
+.share-editor { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.share-confirm { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; padding: 6px 8px; border: 1px solid var(--warn); border-radius: 6px; }
+.share-actions { display: flex; gap: 6px; }
+.pick-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.pick-chip {
+  display: inline-flex; align-items: center; gap: 3px; max-width: 100%; padding: 1px 2px 1px 8px;
+  border: 1px solid var(--border); border-radius: 999px; background: var(--bg); font-size: 12.5px;
+}
+.pick-chip.group { border-color: var(--accent); }
+.pick-chip .icon { flex-shrink: 0; color: var(--accent); }
+.pick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-remove { display: inline-flex; padding: 1px 3px; border: none; border-radius: 999px; background: transparent; color: var(--muted); }
+.pick-remove:hover { color: var(--text); }
+.pick-search { position: relative; max-width: 360px; }
+.settings-view .pick-search input[type=text] { width: 100%; }
+.pick-list {
+  position: absolute; z-index: 20; left: 0; right: 0; top: 100%; margin: 2px 0 0; padding: 4px 0; list-style: none;
+  max-height: 240px; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, .15);
+}
+.pick-section { padding: 4px 10px 2px; color: var(--muted); font-size: 11px; }
+.pick-item { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 10px; border: none; border-radius: 0; background: transparent; color: inherit; text-align: left; font-size: 13px; }
+.pick-item.active { background: rgba(127, 127, 127, .15); }
+.pick-item .icon { flex-shrink: 0; color: var(--accent); }
+.user-convs { display: flex; flex-direction: column; }
+.user-conv { display: flex; justify-content: space-between; gap: 8px; padding: 5px 0; border: none; border-top: 1px solid var(--border); background: transparent; color: inherit; text-align: left; }
+.user-conv:hover { color: var(--accent); }
+.user-conv-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

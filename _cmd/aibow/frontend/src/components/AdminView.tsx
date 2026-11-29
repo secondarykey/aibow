@@ -75,7 +75,7 @@ export function AdminView({ onClose, errors, onError, onReadConversation, models
   // タブを替えるときは、保存していない変更があれば先に知らせる(0053 の決定事項 16)
   const { guard } = useUnsaved();
   return (
-    // admin: 画面の上の端に注意の色の細い帯を付ける(ほかの人に効く画面であることを色で分ける。0063 の決定事項 3・14。色は style.css)
+    // admin: 画面の上の端に注意の色の細い帯を付ける(ほかの人に効く画面であることを色で分ける。0063 の決定事項 3・14。色は styles/settings.css)
     <section className="settings-view admin">
       <div className="settings-inner">
         <div className="settings-header">

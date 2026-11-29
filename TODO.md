@@ -61,7 +61,7 @@ aibow に残っている課題の一覧(入口)。ルールと全体の構成は
 | | 課題 | 資料 |
 |---|---|---|
 | ⬜ | ログの続き(パッケージごとのレベル・llama.cpp のログ・MCP のサーバーのエラー出力など) | [0008-log.md](_docs/features/0008-log.md) の「やり残し」 |
-| ⬜ | 大きくて編集しにくいソースを分ける(App.tsx・useChat の送信・auth の口・style.css。動きは変えない) | [0070-split-large-sources.md](_docs/features/0070-split-large-sources.md) |
+| 🔧 | 大きくて編集しにくいソースを分ける(App.tsx・useChat の送信・auth の口・style.css。動きは変えない) | [0070-split-large-sources.md](_docs/features/0070-split-large-sources.md) |
 | ⬜ | 高速化の残り(起動の読み込み・prompt の全文・ファイルの中身・サーバーモードで画像を送らずに数える) | [検討メモ](_docs/backlog.md#高速化の残り) |
 
 ## 確かめていないこと(作ったもの)
