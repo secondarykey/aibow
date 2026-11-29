@@ -131,8 +131,8 @@ type Conversations struct {
 	// serverSrc は、サーバーモードのアプリで aibow-server のサーバーのワークスペースを使う係(SetServerWorkspaceSource。0067)。nil なら使わない
 	serverSrc ServerWorkspaceSource
 
-	// counts は、トークン数を数えた回数と時間(count_cache.go。0069)
-	counts tokenCounts
+	// counts は、数えたトークン数を覚えておく係と、数えた回数・時間(count_cache.go。0069)
+	counts tokenCounter
 }
 
 // pendingConfirm は答えを待っている確認1つ。
