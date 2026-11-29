@@ -40,7 +40,10 @@ func TestResolveOrder(t *testing.T) {
 	}
 	want := serverConfig{Port: 9000, Ctx: 16384, Parallel: 2, CtxFrom: fromFile, ParallelFrom: fromFile, CtxFallback: defaultCtx, ParallelFallback: 3,
 		Model: "env-model", Lib: "arg-lib", ModelsDir: "models", Host: "127.0.0.1", Login: true, ProxyHeader: "X-Forwarded-For",
-		File: path, ConfigPath: path, StatePath: filepath.Join(dir, stateFileName), DBPath: filepath.Join(dir, dbFileName), ToolsPath: filepath.Join(dir, toolsFileName)}
+		// サーバーのワークスペースは、書いていなくても写した空のスライス(nil ではない)になる(config.CloneServerWorkspaces。0065)。
+		// reflect.DeepEqual は nil と空を区別するので、ここも空にする(%+v ではどちらも [] と出て見分けられない)
+		Workspaces: []config.ServerWorkspace{},
+		File:       path, ConfigPath: path, StatePath: filepath.Join(dir, stateFileName), DBPath: filepath.Join(dir, dbFileName), ToolsPath: filepath.Join(dir, toolsFileName)}
 	if !reflect.DeepEqual(c, want) {
 		t.Errorf("設定:\n got  %+v\n want %+v", c, want)
 	}

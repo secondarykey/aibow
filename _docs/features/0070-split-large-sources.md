@@ -164,3 +164,7 @@
   - 管理の画面はアプリモードのアプリには出ない(管理者がいない)ので、ブラウザでだけ確かめた
 - 行数の前と後:`App.tsx` 923 → 441(+ `app/` の7つで 624)・`useChat.ts` 491 → 293(+ `chatEvents.ts` 281。`run` は約 225 行 → 59 行)・
   `auth/http.go` 458 → 495(`Handler` 279 行 → 16 行)・`admin.go` 314 → 351(`adminHandler` 150 行 → 15 行)・`style.css` 1,231 → 7つで 1,253(各ファイルの頭のコメントの分)
+- 2026-11-30 `TestResolveOrder`(ユーザーの指示で調べて直した):0065 で `resolve` がサーバーのワークスペースを `config.CloneServerWorkspaces` で写すようになり、
+  server.json に書いていなくても `Workspaces` が空のスライス(nil ではない)になった。テストの want は nil のままだったので `reflect.DeepEqual` が違うと言っていた(%+v ではどちらも [] と出る)。
+  動きのほう(空のスライス。JSON では [])を正しいとして、テストの want を空のスライスにした。`go test ./_cmd/aibow-server` は通る。
+  `go test ./...` は `_` で始まるフォルダを含まず、CI もテストを動かさないので、`_cmd` のテストは手で動かさないと落ちていても気づけない
