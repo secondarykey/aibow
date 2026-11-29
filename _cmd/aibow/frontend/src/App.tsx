@@ -34,7 +34,7 @@ import { ConversationList } from "./components/ConversationList";
 import { Splitter } from "./components/Splitter";
 import { ChatView } from "./components/ChatView";
 import { NewChat } from "./components/NewChat";
-import { SettingsView, type Tab as SettingsTab } from "./components/SettingsView";
+import { SettingsView } from "./components/SettingsView";
 import { AdminView, canAdmin } from "./components/AdminView";
 import { ConversationSettingsView } from "./components/ConversationSettingsView";
 import { ReadView } from "./components/ReadView";
@@ -52,6 +52,7 @@ import { useUnsaved } from "./unsaved";
 import { useScreenErrors } from "./app/useScreenErrors";
 import { useListPanel } from "./app/useListPanel";
 import { useSharedConversations } from "./app/useSharedConversations";
+import { useViews } from "./app/useViews";
 import { ImeFocusRelay } from "./imeFocus";
 import { errorMessage, operationEvents } from "./errors";
 import { setTheme } from "./theme";
@@ -61,23 +62,8 @@ import { STORED_LAST_CONVERSATION, loadStored, saveStored } from "./stored";
 export default function App() {
   // 生成とモデルの読み込みは同時にできない(Go 側のコンテキストが1つしかないため)
   const [busy, setBusy] = useState<Busy>("idle");
-  // 設定の画面を開いているか。開いている間は、チャット(か新しい会話の画面)の代わりに設定を出す
-  const [settingsOpen, setSettingsOpenState] = useState(false);
-  // 管理の画面(0032)。設定の画面と同じ場所に出す別の画面で、同時には開かない
-  const [adminOpen, setAdminOpen] = useState(false);
-  // setSettingsOpen は設定の画面を開く / 閉じる。管理の画面は閉じる(会話を選ぶ・「+ 新規」などは、どちらの画面も閉じる。同時には開かない)
-  const setSettingsOpen = (open: boolean) => {
-    setSettingsOpenState(open);
-    setAdminOpen(false);
-  };
-  // 設定の画面を開いたときのタブ(左下の名前のメニューの「アカウント」から開くと account。開き直すたびに作り直すので key も持つ)
-  const [settingsTab, setSettingsTab] = useState<{ tab: SettingsTab; n: number }>({ tab: "basic", n: 0 });
-  // 会話の設定の画面を開いているか。開いている会話の設定を出す
-  const [convSettingsOpen, setConvSettingsOpen] = useState(false);
-  const [diffOpen, setDiffOpen] = useState(false); // worktree の差分の画面(0039)
   // 入力欄に打っている文。設定の画面を開くと入力欄は消えるので、戻ったときに続きを打てるようにここで持つ
   const [text, setText] = useState("");
-  const offChat = settingsOpen || adminOpen;
   // 入力欄にフォーカスを移す合図。会話を開いた・「+ 新規」を押したあとに進める(Composer の focusKey)
   const [focusKey, setFocusKey] = useState(0);
   const focusInput = () => setFocusKey(n => n + 1);
@@ -215,58 +201,26 @@ export default function App() {
     if (restored.current) saveStored(STORED_LAST_CONVERSATION, currentId);
   }, [currentId]);
   const unavailable = busy === "unavailable";
-  // 開いている会話が無くなった(削除して新しい会話の画面に戻った)ら、会話の設定の画面も閉じる
-  useEffect(() => {
-    if (currentId === null) setConvSettingsOpen(false);
-  }, [currentId]);
 
-  // 会話の一覧の開け閉めと幅・F2 で名前を変える(app/useListPanel.ts)
-  const { wideOpen, overlay, closeOverlay, setListOpen, onToggleOpen, listWidth, renamingId, setRenamingId, endRename } =
-    useListPanel({ offChat, currentId, unavailable });
-
-  // 「+ 新規」: 新しい会話の画面に移る。会話そのものは、そこで最初に送信したときに作る
   const home = convs.current === null;
-  const onNew = () => guard(onNewNow);
-  const onNewNow = () => {
-    // 設定の画面・管理の画面から戻ってきたときは、新しい会話の画面で選んでいたワークスペースを残す(0049 の決定事項 1。
-    // 設定を見に行っただけで、選んだものが消えないように)。新しい会話の画面にいて押したときだけ、下で外す
-    const fromSettings = settingsOpen || adminOpen;
-    closeOverlay();
-    setSettingsOpen(false); // 設定の画面を開いていたら閉じて、新しい会話の画面に戻る
-    setConvSettingsOpen(false);
-    if (reading) {
-      setReading(null);
-      convs.goHome().then(focusInput, err => addError(errorMessage(err)));
-      return;
-    }
-    if (home) {
-      // すでに新しい会話の画面なら、入力欄に戻すだけ。ただしワークスペースは外す
-      // (「+ 新規」はワークスペースを選ばない。0035。一覧のまとまりの「+」で選んでいたときも、ここでは外す。0038)
-      if (convs.draft?.workspace && !fromSettings) convs.updateSettings({ workspace: "" });
-      // この画面のエラーはまだ会話が無いときのもの(記録する会話が無い)ので、「+ 新規」で新しく始めるときに消す。
-      // 会話から移ったとき(下の goHome)は、useChat が表示を空にしている
-      transcript.reset([]);
-      focusInput();
-      return;
-    }
-    convs.goHome().then(focusInput, err => addError(errorMessage(err)));
-  };
-  // 一覧のまとまりの「+」(並べ方がワークスペースごとのとき。0038): そのワークスペースを選んだ新しい会話の画面に移る。
-  // 上の「+ 新規」と違い、利用者がワークスペースを選んで押しているので、選んでおいてよい(0035 の「前回のワークスペースを選ばない」とは別)。
-  // 「ワークスペースなし」の「+」は workspace が "" で、設定の画面から戻ったときも含めて必ず外す(0051 の決定事項 2)
-  const onNewIn = (workspace: string) => guard(() => onNewInNow(workspace));
-  const onNewInNow = (workspace: string) => {
-    closeOverlay();
-    setSettingsOpen(false);
-    setConvSettingsOpen(false);
-    const wasReading = reading !== null;
-    if (wasReading) setReading(null);
-    const ready = home && !wasReading ? Promise.resolve() : convs.goHome();
-    ready.then(() => {
-      convs.updateSettings({ workspace });
-      focusInput();
-    }, err => addError(errorMessage(err)));
-  };
+  // ほかの人の会話(共有された会話・管理者が読む)の一覧と、読んでいる会話(app/useSharedConversations.ts)
+  const { reading, setReading, shared, reloadShared, onSetInactive, copyReading } = useSharedConversations({ convs, toasts, focusInput, addError });
+  // 会話の場所に何を出すかと、その切り替え(app/useViews.ts)。
+  // 切り替えると、狭いときに重ねて出している一覧を閉じる。一覧(下の useListPanel)は設定・管理の画面を開いているか(offChat)で出方が変わるので、
+  // 先に useViews を呼び、閉じる関数は押したときに list から読む(押せるのは描画が済んだあとなので、list はもうある)
+  const {
+    settingsOpen, setSettingsOpen, adminOpen, setAdminOpen, settingsTab, setConvSettingsOpen, diffOpen, setDiffOpen,
+    offChat, showConvSettings, opScope,
+    onNew, onNewIn, toggleSettings, toggleAdmin, openAccount, openConvSettings, onOpenShared, onOpen,
+  } = useViews({
+    guard, closeOverlay: () => list.closeOverlay(), clearScreenErrors, convs, resetTranscript: () => transcript.reset([]), focusInput, addError,
+    reading, setReading, reloadShared, currentId, home,
+  });
+  inOpScope.current = opScope;
+  // 会話の一覧の開け閉めと幅・F2 で名前を変える(app/useListPanel.ts)
+  const list = useListPanel({ offChat, currentId, unavailable });
+  const { wideOpen, overlay, setListOpen, onToggleOpen, listWidth, renamingId, setRenamingId, endRename } = list;
+
 
   // 送信できない理由。別の会話で生成中なら、会話を読むことはできるが送信はできない
   const blockedReason =
@@ -281,7 +235,6 @@ export default function App() {
   const settings = convs.current?.conversation.settings ?? convs.draft;
   // worktree で作業するか(0039)。アプリだけ。作るのは送信の途中なので、状態は Go の知らせで取り直す(worktree.ts)
   const worktree = useWorktree(convs.current?.conversation.id ?? null, isBrowser ? null : settings ?? null, addError);
-  useEffect(() => setDiffOpen(false), [currentId]); // 別の会話を開いたら差分の画面を閉じる
   // 開いている会話のプロファイル(新しい会話の画面では、選んだプロファイル)。固定・使えないを画面に出すため(0014)
   const profile = convs.current ? convs.current.profile : convs.profiles.find(i => i.profile.id === convs.draftProfile)?.profile ?? null;
   const lock = lockOf(profile);
@@ -393,7 +346,6 @@ export default function App() {
 
   // タイトルバーに出す名前は一覧から取る(名前の変更や最初の送信で付いたタイトルが、すぐ反映されるように)
   const convTitle = convs.list.find(c => c.id === currentId)?.title || "新しい会話";
-  const showConvSettings = convSettingsOpen && convs.current !== null;
   const title = settingsOpen ? "設定" : adminOpen ? "管理" : showConvSettings ? "会話の設定" : convTitle;
 
   // ブラウザのタブの題名は、開いている会話の名前(タブが並んでも見分けられるように。0016 の 9-3)。
@@ -415,70 +367,6 @@ export default function App() {
     chat.resync();
   }), [convs.reloadList, convs.open, models.reload, addError, chat.resync]);
 
-  // 画面を開くときは、前に開いていたときのエラーを持ち越さない
-  const markSettingsFrom = clearScreenErrors;
-  const toggleSettings = () => guard(toggleSettingsNow);
-  const toggleSettingsNow = () => {
-    closeOverlay();
-    if (!settingsOpen) markSettingsFrom();
-    setConvSettingsOpen(false); // 会話の設定の画面からは、設定の画面に切り替える
-    setAdminOpen(false);        // 管理の画面からも、設定の画面に切り替える
-    setSettingsTab(t => ({ tab: "basic", n: t.n + 1 }));
-    setSettingsOpenState(o => !o);
-  };
-  // 歯車の隣の盾: 管理の画面を開く / 閉じる(0032 の決定事項 5)
-  const toggleAdmin = () => guard(toggleAdminNow);
-  const toggleAdminNow = () => {
-    closeOverlay();
-    if (!adminOpen) markSettingsFrom();
-    setConvSettingsOpen(false);
-    setSettingsOpenState(false);
-    setAdminOpen(o => !o);
-  };
-  // 左下の名前のメニューの「アカウント」: 設定の画面を「アカウント」のタブで開く(開いていても切り替える。0031 の決定事項 46)
-  const openAccount = () => guard(openAccountNow);
-  const openAccountNow = () => {
-    closeOverlay();
-    if (!settingsOpen) markSettingsFrom();
-    setConvSettingsOpen(false);
-    setSettingsTab(t => ({ tab: "account", n: t.n + 1 }));
-    setSettingsOpen(true);
-  };
-  // メーターの右の歯車: 開いている会話の設定の画面を開く(閉じるのは「会話に戻る」など。開いている間は入力欄ごと隠れる)
-  const openConvSettings = () => {
-    closeOverlay();
-    setSettingsOpen(false);
-    markSettingsFrom();
-    setConvSettingsOpen(true);
-  };
-  // 一覧で会話を選んだら、設定の画面を閉じてその会話を出す
-  // ほかの人の会話(共有された会話・管理者が読む)の一覧と、読んでいる会話(app/useSharedConversations.ts)
-  const { reading, setReading, shared, reloadShared, onSetInactive, copyReading } = useSharedConversations({ convs, toasts, focusInput, addError });
-  inOpScope.current = settingsOpen || adminOpen || (!reading && showConvSettings);
-  const onOpenShared = (id: string) => guard(() => onOpenSharedNow(id));
-  const onOpenSharedNow = (id: string) => {
-    closeOverlay();
-    ChatService.ReadConversation(id).then(
-      r => {
-        setSettingsOpen(false);
-        setConvSettingsOpen(false);
-        setReading(r);
-      },
-      err => {
-        addError(errorMessage(err));
-        reloadShared();
-      },
-    );
-  };
-
-  const onOpen = (id: string) => guard(() => onOpenNow(id));
-  const onOpenNow = (id: string) => {
-    closeOverlay();
-    setSettingsOpen(false);
-    setConvSettingsOpen(false);
-    setReading(null);
-    convs.open(id).then(focusInput, err => addError(errorMessage(err)));
-  };
 
   // 見ていない会話の様子をトーストで知らせる(返事が終わった・エラーで終わった・確認を待っている)。
   // 見ている会話は表示で分かるので出さない。押すとその会話を開く。会話ごとに key を分け、新しい様子で置き換える
@@ -706,8 +594,8 @@ export default function App() {
   }
   // 設定・管理・会話の設定の画面のエラーは、次の操作で消す(errors.ts の operationEvents)。消すのは表示の起点を進めるだけで、
   // 会話の表示のエラー(どこで失敗したかの記録)はそのまま。display: contents の箱なので、並べ方(main の flex の子)は変わらない
-  if (settingsOpen || adminOpen || (!reading && showConvSettings)) {
-    content = <div className="op-scope" {...operationEvents(markSettingsFrom)}>{content}</div>;
+  if (opScope) {
+    content = <div className="op-scope" {...operationEvents(clearScreenErrors)}>{content}</div>;
   }
 
   const listProps = {
