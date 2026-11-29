@@ -130,6 +130,9 @@ type Conversations struct {
 	serverWs   []config.ServerWorkspace
 	// serverSrc は、サーバーモードのアプリで aibow-server のサーバーのワークスペースを使う係(SetServerWorkspaceSource。0067)。nil なら使わない
 	serverSrc ServerWorkspaceSource
+
+	// counts は、トークン数を数えた回数と時間(count_cache.go。0069)
+	counts tokenCounts
 }
 
 // pendingConfirm は答えを待っている確認1つ。
@@ -701,6 +704,7 @@ func (cs *Conversations) turn(ctx context.Context, id uuid.UUID, text string, fi
 		return
 	}
 	defer end()
+	defer cs.logCountsSince(id, cs.counts.snapshot()) // 学習用: この送信でトークンを何回数えたか(0069)
 	// ほかの画面(ブラウザ・ほかの PC のアプリ)が同じ会話を生成中なら断る(lock.go。保存をサーバーに置いたとき)
 	unlock, err := cs.lockConversation(ctx, id)
 	if err != nil {

@@ -61,7 +61,7 @@ func (cs *Conversations) logSystemParts(conv Conversation) {
 		return
 	}
 	count := func(s string) (int, error) {
-		return cs.gen.CountTokens(format.Prompt{Messages: promptMessages(s, "", nil)})
+		return cs.count(format.Prompt{Messages: promptMessages(s, "", nil)})
 	}
 	base, err1 := count(set.System)
 	withEnv, err2 := count(joinSections(set.System, env))

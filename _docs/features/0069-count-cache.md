@@ -1,6 +1,6 @@
 # 0069: 高速化(2)トークン数を数え直さない
 
-- 状態: ⬜ 未着手
+- 状態: 🔧 作業中
 - ロードマップ: ロードマップの外(仕組みの整理。全体の高速化の見直しの2つ目)
 - 決めた日: 2026-11-29(Chat が案を書いた。Chat が `compact.go`・`agent.go`・`elide.go`・`conversation.go`・`prompt.go`・`tools.go`・`engine/engine.go`・`engine/vision.go`・
   `api/chat.go`・`api/client/models.go`・`format/format.go` を読んで、今の作りを確かめた。まだ時間は測っていない)

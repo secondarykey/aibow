@@ -72,7 +72,7 @@ func (p passing) usage(history []StoredMessage, limit int) Usage {
 // count は、チャットテンプレートを当てた文字列(= 実際にモデルに渡す文字列)のトークン数を数える。
 // ツールを使う会話では、ツールの説明もシステムプロンプトに入るので、その分も数える。
 func (cs *Conversations) count(p format.Prompt) (int, error) {
-	return cs.gen.CountTokens(p)
+	return cs.counts.count(cs.gen, p)
 }
 
 // passFrom は、要約(nil なら無し)と history[first:] を渡すときの内容を組み立てて数える。
