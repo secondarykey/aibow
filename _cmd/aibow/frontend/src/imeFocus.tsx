@@ -7,6 +7,10 @@
 // 同じ入力欄に blur → focus しても直らないが、別の入力欄を経由すると直る(Tab で移動すると直るのと同じ)。
 // そこで、Go から「ウィンドウに戻ってきた」(aibow:window:focus)が届いたら、
 // 画面外の見えない input に一度フォーカスを移し、次のフレームで元の入力欄に戻す。
+//
+// 中継の input は読み取り専用(readOnly)にしない。WebView2(Chromium)は読み取り専用の入力欄に
+// フォーカスが来ると IME を使えない状態にし、元の入力欄に戻すときにそれが解けずに残ることがあった
+// (Wails 3.0.0 にしてから、IME をオフにして別のウィンドウから戻ると、IME が無効になった。_docs/ui.md)。
 import { useEffect, useRef } from "react";
 import { onWindowFocus } from "./backend";
 
@@ -47,8 +51,11 @@ export function ImeFocusRelay() {
 
       // カーソル位置を覚えておき、中継の input を経由して戻す
       const { selectionStart, selectionEnd } = target;
-      relay.current.focus();
+      const r = relay.current;
+      r.focus();
       requestAnimationFrame(() => {
+        // 読み取り専用にしていないので、中継にいる間に打った文字が入ることがある。捨てる
+        r.value = "";
         // 戻す前にクリックなどで別の場所にフォーカスが移っていたら、奪い返さない
         // (中継からその場所への移動も「別の要素への移動」なので、そちらの IME も直っている)
         if (document.activeElement !== relay.current) return;
@@ -75,7 +82,7 @@ export function ImeFocusRelay() {
       type="text"
       tabIndex={-1}
       aria-hidden="true"
-      readOnly
+      autoComplete="off"
       style={{
         position: "fixed", top: "-9999px", left: "-9999px",
         width: 0, height: 0, opacity: 0, pointerEvents: "none",

@@ -1,5 +1,5 @@
 // 会話の表示: 吹き出し(ツールのカードを含む)・エラー・要約の区切り
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ToolPolicy } from "../../bindings/github.com/secondarykey/aibow/config";
 import type { MouseEvent, ReactNode } from "react";
 import { LuChevronDown, LuChevronRight, LuCircleStop, LuEye, LuEyeOff, LuInfo, LuListFilter, LuPencil, LuRefreshCw, LuTriangleAlert } from "react-icons/lu";
@@ -53,9 +53,6 @@ export function ChatView({ items, firstId, conversationId, pinQuestion, readOnly
   retry: Retry;
   onAnswer(reqId: string, approved: boolean, reason: string, remember: ToolPolicy, forReply: boolean): void | Promise<boolean>; // ツールの実行前の確認に答える(remember はこれから先の扱い。forReply ならこの返事の間だけ)
 }) {
-  const faded = (msgId?: string) => (msgId && firstId && msgId < firstId ? " faded" : "");
-  const fadedTitle = (msgId?: string, excluded?: boolean) => (excluded ? EXCLUDED_TITLE : faded(msgId) ? FADED_TITLE : undefined);
-
   // 何か増えたり書き換わったりしたら、一番下にいるときだけ一番下まで送る(上にスクロールして読んでいる間は送らない)。
   // 会話を切り替えたときと、自分で送信したとき(ユーザーの発言が増えたとき)は、どこを読んでいても一番下へ
   // 「質問だけ」の表示(右下のボタン)も、会話を切り替えたとき・送信したときにやめる
@@ -84,99 +81,47 @@ export function ChatView({ items, firstId, conversationId, pinQuestion, readOnly
   const [editing, setEditing] = useState<number | null>(null);
   useEffect(() => setEditing(null), [conversationId]);
 
+  // 吹き出しに渡す関数は、描くたびに変わらないものにする(0068)。
+  // 吹き出しは memo にしてあり、props が同じなら描き直さない。呼ぶ側から届く関数は描くたびに新しくなることがあるので、
+  // 最新の props を ref に置き、変わらない関数からそれを呼ぶ(生成中に過去の吹き出しを描き直さないため)
+  const latest = useRef({ onStop, onAnswer, exclude, discard, retry, exit: questions.exit });
+  latest.current = { onStop, onAnswer, exclude, discard, retry, exit: questions.exit };
+  const actions = useMemo<ItemActions>(() => ({
+    stop: () => latest.current.onStop(),
+    answer: (reqId, approved, reason, remember, forReply) => latest.current.onAnswer(reqId, approved, reason, remember, forReply),
+    regenerate: () => latest.current.retry.onRegenerate(),
+    resend: text => latest.current.retry.onResend(text),
+    exclude: (msgId, excluded) => latest.current.exclude.onChange(msgId, excluded),
+    discard: fileId => latest.current.discard?.onDiscard(fileId),
+    exitQuestions: i => latest.current.exit(i),
+    edit: setEditing,
+  }), []);
+
   return (
     <div className="chat-area">
       <div className="chat" ref={ref}>
         {pinnedItem?.kind === "user" && <PinnedQuestion index={pinned!} text={pinnedItem.text} />}
         <div className={"chat-inner" + (questions.on ? " questions-only" : "")}>
-          {items.map((it, i) => {
-            switch (it.kind) {
-              case "user":
-                if (editing === it.id) {
-                  return (
-                    <EditUser
-                      key={it.id}
-                      initial={it.text}
-                      disabled={retry.disabled}
-                      onCancel={() => setEditing(null)}
-                      onSend={text => {
-                        setEditing(null);
-                        retry.onResend(text);
-                      }}
-                    />
-                  );
-                }
-                return (
-                  <div key={it.id} className="user-turn">
-                    {it.files && (
-                      <FileChips
-                        files={it.files.map(file => ({ file }))}
-                        savable
-                        onDiscard={!readOnly && it.msgId && discard && !discard.disabled ? f => discard.onDiscard(f.id) : undefined}
-                      />
-                    )}
-                    <div
-                      className={"msg user" + faded(it.msgId) + (it.excluded ? " excluded" : "") + (questions.current === i ? " current" : "")}
-                      title={questions.on ? "この質問へ飛ぶ" : fadedTitle(it.msgId, it.excluded)}
-                      onClick={questions.on ? () => questions.exit(i) : undefined}
-                      {...{ [QUESTION_ATTR]: i }}
-                    >
-                      {it.text}
-                    </div>
-                    <UserActions text={it.text} createdAt={it.createdAt}>
-                      {!readOnly && i === lastUser && it.msgId && (
-                        <button className="reply-action" disabled={retry.disabled} title="この発言を直して再送信する(この発言と返事は削除される)" onClick={() => setEditing(it.id)}>
-                          <LuPencil />
-                        </button>
-                      )}
-                      {!readOnly && it.msgId && <ExcludeButton msgId={it.msgId} excluded={!!it.excluded} exclude={exclude} />}
-                    </UserActions>
-                  </div>
-                );
-              case "error":
-                // 注意(理由と対処を書いた断り)は、要約できなかったお知らせと同じ見た目にする
-                if (it.caution) return <div key={it.id} className="compact-note"><LuTriangleAlert className="icon" /><div>{it.text}</div></div>;
-                if (i !== retryError) return <div key={it.id} className="msg error">{it.text}</div>;
-                // 押すと、返事の下の ↻ と同じ作り直す。表示から最後の発言の後ろ(このエラーも)を外してから作り直す
-                return (
-                  <div key={it.id} className="error-row">
-                    <div className="msg error">{it.text}</div>
-                    <button className="error-retry" disabled={retry.disabled} title="最後の発言への返事を再生成する(今のモデル・設定で)" onClick={retry.onRegenerate}>
-                      <LuRefreshCw /> 再生成
-                    </button>
-                  </div>
-                );
-              case "divider":
-                return <Divider key={it.id} compaction={it.compaction} />;
-              case "assistant":
-                return (
-                  <AssistantMessage
-                    key={it.id}
-                    view={it}
-                  msgId={it.msgId}
-                    faded={!!faded(it.msgId)}
-                    onStop={onStop}
-                    onAnswer={onAnswer}
-                    excludeButton={!readOnly && it.msgId && (
-                      <>
-                        <ExcludeButton msgId={it.msgId} excluded={!!it.excluded} exclude={exclude} />
-                        {i === lastAssistant && i > lastUser && (
-                          <button
-                            className="reply-action"
-                            disabled={retry.disabled}
-                            title="この返事を再生成する(今のモデル・設定で。この返事は削除される)"
-                            onClick={retry.onRegenerate}
-                          >
-                            <LuRefreshCw />
-                          </button>
-                        )}
-                      </>
-                    )}
-                    excluded={!!it.excluded}
-                  />
-                );
-            }
-          })}
+          {items.map((it, i) => (
+            <ChatItem
+              key={it.id}
+              item={it}
+              index={i}
+              // 計算で毎回変わる値は、吹き出しごとの真偽にして渡す(memo が効くように)
+              faded={isFaded(it, firstId)}
+              editing={editing === it.id}
+              lastUser={i === lastUser}
+              retryError={i === retryError}
+              canRegenerate={i === lastAssistant && i > lastUser}
+              readOnly={readOnly}
+              retryDisabled={retry.disabled}
+              excludeDisabled={exclude.disabled}
+              canDiscard={!!discard && !discard.disabled}
+              questionsOn={questions.on}
+              current={questions.current === i}
+              actions={actions}
+            />
+          ))}
         </div>
       </div>
       {userCount > 0 && (
@@ -191,6 +136,130 @@ export function ChatView({ items, firstId, conversationId, pinQuestion, readOnly
     </div>
   );
 }
+
+// 吹き出しが呼ぶ関数(ChatView が、描くたびに変わらないものにまとめて渡す)
+interface ItemActions {
+  stop(): void;
+  answer(reqId: string, approved: boolean, reason: string, remember: ToolPolicy, forReply: boolean): void | Promise<boolean>;
+  regenerate(): void;
+  resend(text: string): void;
+  exclude(msgId: string, excluded: boolean): void;
+  discard(fileId: string): void;
+  exitQuestions(index: number): void;
+  edit(id: number | null): void;
+}
+
+// モデルに渡していない(要約に入ったか、会話の上限に収めるために外した)発言か。ID は作った順に並ぶので、文字列で比べられる
+function isFaded(it: Item, firstId: string | null): boolean {
+  const msgId = it.kind === "user" || it.kind === "assistant" ? it.msgId : undefined;
+  return !!(msgId && firstId && msgId < firstId);
+}
+
+// ChatItem は吹き出し1つ(発言・返事・エラー・要約の区切り)。
+// memo にして、props が同じなら描き直さない(0068)。生成中は返事が届くたびに会話の表示全体が描き直されるが、
+// 書き換わるのは生成中の返事だけなので、過去の吹き出し(Markdown の解析やコードの色付け)をやり直さずに済む
+const ChatItem = memo(function ChatItem({ item: it, index: i, faded, editing, lastUser, retryError, canRegenerate, readOnly, retryDisabled, excludeDisabled, canDiscard, questionsOn, current, actions }: {
+  item: Item;
+  index: number;
+  faded: boolean;
+  editing: boolean;        // 直している発言か
+  lastUser: boolean;       // 最後の発言か(直せる)
+  retryError: boolean;     // 横に「作り直す」を出すエラーか
+  canRegenerate: boolean;  // 作り直せる返事か(最後の発言の後ろの最後の返事)
+  readOnly: boolean;
+  retryDisabled: boolean;
+  excludeDisabled: boolean;
+  canDiscard: boolean;     // 送ったファイルを捨てられるか
+  questionsOn: boolean;    // 「質問だけ」の表示か
+  current: boolean;        // 「質問だけ」で、読んでいた質問か
+  actions: ItemActions;
+}) {
+  const fadedClass = faded ? " faded" : "";
+  switch (it.kind) {
+    case "user":
+      if (editing) {
+        return (
+          <EditUser
+            initial={it.text}
+            disabled={retryDisabled}
+            onCancel={() => actions.edit(null)}
+            onSend={text => {
+              actions.edit(null);
+              actions.resend(text);
+            }}
+          />
+        );
+      }
+      return (
+        <div className="user-turn">
+          {it.files && (
+            <FileChips
+              files={it.files.map(file => ({ file }))}
+              savable
+              onDiscard={!readOnly && it.msgId && canDiscard ? f => actions.discard(f.id) : undefined}
+            />
+          )}
+          <div
+            className={"msg user" + fadedClass + (it.excluded ? " excluded" : "") + (current ? " current" : "")}
+            title={questionsOn ? "この質問へ飛ぶ" : it.excluded ? EXCLUDED_TITLE : faded ? FADED_TITLE : undefined}
+            onClick={questionsOn ? () => actions.exitQuestions(i) : undefined}
+            {...{ [QUESTION_ATTR]: i }}
+          >
+            {it.text}
+          </div>
+          <UserActions text={it.text} createdAt={it.createdAt}>
+            {!readOnly && lastUser && it.msgId && (
+              <button className="reply-action" disabled={retryDisabled} title="この発言を直して再送信する(この発言と返事は削除される)" onClick={() => actions.edit(it.id)}>
+                <LuPencil />
+              </button>
+            )}
+            {!readOnly && it.msgId && <ExcludeButton msgId={it.msgId} excluded={!!it.excluded} disabled={excludeDisabled} onChange={actions.exclude} />}
+          </UserActions>
+        </div>
+      );
+    case "error":
+      // 注意(理由と対処を書いた断り)は、要約できなかったお知らせと同じ見た目にする
+      if (it.caution) return <div className="compact-note"><LuTriangleAlert className="icon" /><div>{it.text}</div></div>;
+      if (!retryError) return <div className="msg error">{it.text}</div>;
+      // 押すと、返事の下の ↻ と同じ作り直す。表示から最後の発言の後ろ(このエラーも)を外してから作り直す
+      return (
+        <div className="error-row">
+          <div className="msg error">{it.text}</div>
+          <button className="error-retry" disabled={retryDisabled} title="最後の発言への返事を再生成する(今のモデル・設定で)" onClick={actions.regenerate}>
+            <LuRefreshCw /> 再生成
+          </button>
+        </div>
+      );
+    case "divider":
+      return <Divider compaction={it.compaction} />;
+    case "assistant":
+      return (
+        <AssistantMessage
+          view={it}
+          msgId={it.msgId}
+          faded={faded}
+          onStop={actions.stop}
+          onAnswer={actions.answer}
+          excludeButton={!readOnly && it.msgId && (
+            <>
+              <ExcludeButton msgId={it.msgId} excluded={!!it.excluded} disabled={excludeDisabled} onChange={actions.exclude} />
+              {canRegenerate && (
+                <button
+                  className="reply-action"
+                  disabled={retryDisabled}
+                  title="この返事を再生成する(今のモデル・設定で。この返事は削除される)"
+                  onClick={actions.regenerate}
+                >
+                  <LuRefreshCw />
+                </button>
+              )}
+            </>
+          )}
+          excluded={!!it.excluded}
+        />
+      );
+  }
+});
 
 // PinnedQuestion は、上に隠れた質問の写し(右上に止めておく)。長い質問は数行で切る。押すと元の吹き出しまで戻る
 function PinnedQuestion({ index, text }: { index: number; text: string }) {
@@ -329,13 +398,13 @@ function EditUser({ initial, disabled, onCancel, onSend }: {
 }
 
 // ExcludeButton は吹き出しの「モデルに渡さない」の切り替え(0011)。目のアイコンで、渡さないにしたら斜線の入った目のまま残す
-function ExcludeButton({ msgId, excluded, exclude }: { msgId: string; excluded: boolean; exclude: Exclude }) {
+function ExcludeButton({ msgId, excluded, disabled, onChange }: { msgId: string; excluded: boolean; disabled: boolean; onChange(msgId: string, excluded: boolean): void }) {
   return (
     <button
       className={"reply-action exclude" + (excluded ? " on" : "")}
-      disabled={exclude.disabled}
-      title={exclude.disabled ? "返事を生成中は変えられません" : excluded ? "モデルに渡すに戻す" : "モデルに渡さない"}
-      onClick={() => exclude.onChange(msgId, !excluded)}
+      disabled={disabled}
+      title={disabled ? "返事を生成中は変えられません" : excluded ? "モデルに渡すに戻す" : "モデルに渡さない"}
+      onClick={() => onChange(msgId, !excluded)}
     >
       {excluded ? <LuEyeOff /> : <LuEye />}
     </button>

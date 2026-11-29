@@ -33,7 +33,6 @@ aibow に残っている課題の一覧(入口)。ルールと全体の構成は
 |---|---|---|
 | 🔧 | 資料のフォルダを持つ会話をアプリで開いたら、ブラウザでだけ使えると入力欄の上で知らせる | [0064-folder-browser-only-notice.md](_docs/features/0064-folder-browser-only-notice.md) |
 | 🔧 | 資料のフォルダを「サーバーのワークスペース」にする(フォルダを複数持てる。ブラウザだけ。段1。管理のタブの見た目を確かめる) | [0065-server-workspaces.md](_docs/features/0065-server-workspaces.md) |
-| 🔧 | アプリからサーバーのワークスペースを使う(0065 の段2。aibow-server に MCP の APIを作り、アプリが組み込みとしてつなぐ。画面の確認が残り) | [0067-server-workspaces-from-app.md](_docs/features/0067-server-workspaces-from-app.md) |
 | ⬜ | 利用者への制限(「これしかやらせない」:ツール・モデル・使用量。ツールの設定のパターン・配布プロファイルの強制。何に付けるかはプロジェクトと一緒に考える) | [検討メモ](_docs/backlog-user-restrictions.md) |
 | ⬜ | 共有の再検討(アプリからの閲覧・プロジェクトの概念・利用者同士の会話) | [検討メモ](_docs/backlog.md#共有の再検討アプリからの閲覧プロジェクトの概念)・[0018-sharing.md](_docs/features/0018-sharing.md) |
 | ⬜ | aibow-server の中央の制御の残り(上限の上限・順番待ちの優先度・自動で降ろす・server.json のほかの項目を画面で) | [検討メモ](_docs/backlog.md#aibow-server-の中央の制御の残り) |
@@ -61,6 +60,7 @@ aibow に残っている課題の一覧(入口)。ルールと全体の構成は
 | | 課題 | 資料 |
 |---|---|---|
 | ⬜ | ログの続き(パッケージごとのレベル・llama.cpp のログ・MCP のサーバーのエラー出力など) | [0008-log.md](_docs/features/0008-log.md) の「やり残し」 |
+| ⬜ | 高速化の残り(起動の読み込み・prompt の全文・ファイルの中身・サーバーモードで画像を送らずに数える) | [検討メモ](_docs/backlog.md#高速化の残り) |
 
 ## 確かめていないこと(作ったもの)
 
@@ -77,3 +77,5 @@ C(0040)と I(0028)は OK / NG を決めずに**確認済み扱い**にした(再
 |---|---|---|
 | ⬜ | (任意。プロキシを実際に使うときに)信頼するプロキシ:ユーザーのリバースプロキシで X-Forwarded-For を書き、ほかの PC から開くとログの相手がその PC になる(管理の操作の断りは 0046 でどこからでも同じ) | [0044-trusted-proxies.md](_docs/features/0044-trusted-proxies.md) の完了の条件 2 |
 | ⬜ | MCP のサーバーの説明:説明を渡す本物のサーバーを会話で選ぶと、会話の設定の画面の「モデルに渡した文字列」のいちばん後ろに「# MCP server instructions」が入り、モデルが説明どおりにツールを使う | [0066-mcp-instructions.md](_docs/features/0066-mcp-instructions.md) |
+| ⬜ | アプリからサーバーのワークスペースを使う(古い版との組み合わせ):新しいアプリを古い aibow-server につなぐと手元のワークスペースのまま知らせが出る(文がこれでよいか見る)・新しい aibow-server に戻すと会話に保存した手元のワークスペースは使われない・古いアプリは何も変わらない(手順書の 2〜4) | [0067-server-workspaces-from-app.md](_docs/features/0067-server-workspaces-from-app.md) の完了の条件 5・未決事項 3 |
+| ⬜ | 高速化(1)の描き直し:React の開発者ツール(「描き直しを光らせる」)で、生成中に過去の吹き出しとコードブロックが光らない(生成中の返事だけが光る) | [0068-speed-1.md](_docs/features/0068-speed-1.md) の完了の条件 2 |

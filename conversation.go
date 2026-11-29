@@ -130,6 +130,9 @@ type Conversations struct {
 	serverWs   []config.ServerWorkspace
 	// serverSrc は、サーバーモードのアプリで aibow-server のサーバーのワークスペースを使う係(SetServerWorkspaceSource。0067)。nil なら使わない
 	serverSrc ServerWorkspaceSource
+
+	// counts は、数えたトークン数を覚えておく係と、数えた回数・時間(count_cache.go。0069)
+	counts tokenCounter
 }
 
 // pendingConfirm は答えを待っている確認1つ。
@@ -401,6 +404,12 @@ func (cs *Conversations) Get(ctx context.Context, id uuid.UUID) (Conversation, [
 	return cs.load(ctx, id)
 }
 
+// GetOnly は Get の、会話だけを返す版(発言とファイルは読まない。0068)。
+// 会話の設定や名前だけを使うところ(持ち主の確かめ・ログに書く名前など)で使う。発言が多い会話や画像の付いた会話でも軽い。
+func (cs *Conversations) GetOnly(ctx context.Context, id uuid.UUID) (Conversation, error) {
+	return cs.loadOnly(ctx, id)
+}
+
 // Create は新しい会話を作る。settings が nil なら「新しい会話の既定の設定」をコピーする。
 // 画面は、新しい会話の画面で既定の写しを変えてから、最初の送信のときに settings を渡して作る。
 // どちらにしてもコピーなので、会話の中で設定を変えても既定やほかの会話には効かない。
@@ -528,7 +537,7 @@ func (cs *Conversations) Rename(ctx context.Context, id uuid.UUID, title string)
 	if title == "" {
 		return errors.New("タイトルを空にはできません")
 	}
-	c, _, err := cs.store.Conversation(ctx, id)
+	c, err := cs.store.ConversationOnly(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -540,7 +549,7 @@ func (cs *Conversations) Rename(ctx context.Context, id uuid.UUID, title string)
 // プロファイルの決まりで変えられないもの(固定した項目・使えないツール)を変えていたら、保存せずに理由のエラーを返す(checkRules)。
 // 固定した項目は、会話に保存してある値のまま残す(使うときだけプロファイルの値。keepStored)。
 func (cs *Conversations) UpdateSettings(ctx context.Context, id uuid.UUID, s ConversationSettings) error {
-	c, _, err := cs.store.Conversation(ctx, id)
+	c, err := cs.store.ConversationOnly(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -695,6 +704,7 @@ func (cs *Conversations) turn(ctx context.Context, id uuid.UUID, text string, fi
 		return
 	}
 	defer end()
+	defer cs.logCountsSince(id, cs.counts.snapshot()) // 学習用: この送信でトークンを何回数えたか(0069)
 	// ほかの画面(ブラウザ・ほかの PC のアプリ)が同じ会話を生成中なら断る(lock.go。保存をサーバーに置いたとき)
 	unlock, err := cs.lockConversation(ctx, id)
 	if err != nil {
@@ -808,9 +818,14 @@ func (cs *Conversations) generate(ctx context.Context, conv Conversation, messag
 		model = info.Name // どのモデルの返事か、発言ごとに記録する
 	}
 
-	// 思考と答えを受け取りながら、時間を測る(画面の統計行と「思考の過程(N秒)」に使う)
+	// 思考と答えを受け取りながら、時間を測る(画面の統計行と「思考の過程(N秒)」に使う)。
+	// 時刻は断片が届いた時刻で測る(まとめて送った時刻ではない。0068)
 	start := time.Now()
 	var firstAt, thinkStart, thinkEnd time.Time
+	// 断片は 50 ミリ秒ごとにまとめて画面に送る(1トークンごとに送ると、そのたびに画面を描き直すため。0068)
+	batch := newTextBatcher(textBatchInterval, func(kind, text string) {
+		emit(ChatEvent{ConversationID: conv.ID, Type: kind, Text: text})
+	})
 	onText := func(kind string) func(string) {
 		return func(t string) {
 			now := time.Now()
@@ -824,7 +839,7 @@ func (cs *Conversations) generate(ctx context.Context, conv Conversation, messag
 			} else if thinkEnd.IsZero() {
 				thinkEnd = now
 			}
-			emit(ChatEvent{ConversationID: conv.ID, Type: kind, Text: t})
+			batch.Add(kind, t)
 		}
 	}
 
@@ -840,6 +855,9 @@ func (cs *Conversations) generate(ctx context.Context, conv Conversation, messag
 		},
 		onText("thinking"), onText("content"),
 	)
+	batch.Flush() // 溜めた分は必ず送る(停止やエラーで終わったときも、届いた文字は画面に出す)
+	// 学習用: まとめたことで、画面への知らせが何回に減ったか(0068)
+	log.Infof("生成 %d トークン・思考と答えの断片 %d 個を、画面に送った知らせ %d 回にまとめました", st.GenTokens, batch.pieces, batch.sent)
 	if st.ProjectorCPU {
 		// 画像を読む部品(mmproj)が GPU に載らず CPU に載った(0030 の決定事項 23)。画像は読めるが、エンコードが 15〜30 倍遅くなる
 		emit(ChatEvent{ConversationID: conv.ID, Type: "notice",

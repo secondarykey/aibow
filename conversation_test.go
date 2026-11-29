@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"unicode/utf8"
 	"uuid"
@@ -36,6 +37,8 @@ type fakeGen struct {
 	gotOpt      engine.GenerateOptions
 	gotThink    bool
 	calls       []fakeCall // 呼ばれたすべての生成
+	// counted は CountTokens が呼ばれた回数(数えた結果を覚えていれば増えない。0069)。並んだ送信からも呼ばれるので atomic
+	counted atomic.Int64
 }
 
 type fakeReply struct {
@@ -76,6 +79,7 @@ func (g *fakeGen) EnsureContextSize(n int) (bool, error) {
 }
 
 func (g *fakeGen) CountTokens(p format.Prompt) (int, error) {
+	g.counted.Add(1)
 	if slices.Contains(g.blind, g.Info().ID) && slices.ContainsFunc(p.Messages, func(m format.Message) bool { return len(m.Images) > 0 }) {
 		return 0, engine.VisionError("今のモデルは画像に対応していません(テスト)")
 	}

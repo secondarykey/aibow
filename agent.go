@@ -221,7 +221,7 @@ func (cs *Conversations) runTurn(ctx context.Context, conv Conversation, history
 // ツールの扱いは、呼ぶたびに会話の設定を読み直して決める。送信の途中(ループの中)で会話の上書きが変わっても
 // (確認のカードの「この会話では今後聞かない」など。0010)、次の呼び出しから効くように。
 func (cs *Conversations) runTool(ctx context.Context, conv Conversation, c format.ToolCall, emit func(ChatEvent)) StoredMessage {
-	if fresh, _, err := cs.load(ctx, conv.ID); err == nil {
+	if fresh, err := cs.loadOnly(ctx, conv.ID); err == nil {
 		conv.Settings = fresh.Settings
 	}
 	t, args, err := cs.lookupTool(conv.Settings, c)
@@ -339,7 +339,7 @@ func rememberNote(conf *Confirmation) string {
 func (cs *Conversations) askFor(sendCtx context.Context, conv Conversation, c format.ToolCall, t tool.Tool, args tool.Args, emit func(ChatEvent), asked **Confirmation, waited *time.Duration) tool.Ask {
 	return func(ctx context.Context, pv tool.Preview) (tool.Answer, error) {
 		set := conv.Settings
-		if fresh, _, err := cs.load(sendCtx, conv.ID); err == nil {
+		if fresh, err := cs.loadOnly(sendCtx, conv.ID); err == nil {
 			set = fresh.Settings
 		}
 		if cs.toolPolicy(set, t) == config.ToolAllow {
@@ -479,7 +479,7 @@ func (cs *Conversations) confirm(ctx context.Context, conv uuid.UUID, c format.T
 // つなぎ直したときにこれで取り直し、カードを出し直す(0024 の決定事項 15)。
 // ほかの人の会話の確認は見せない(会話が ctx の利用者のものかを、保存先で確かめる)。
 func (cs *Conversations) Pending(ctx context.Context, conv uuid.UUID) (*ConfirmRequest, error) {
-	if _, _, err := cs.store.Conversation(ctx, conv); err != nil {
+	if _, err := cs.store.ConversationOnly(ctx, conv); err != nil {
 		return nil, err
 	}
 	cs.turnMu.Lock()
@@ -561,7 +561,7 @@ func (cs *Conversations) SetToolPolicy(ctx context.Context, id uuid.UUID, name s
 	if policy != "" && !policy.ValidInConversation() {
 		return fmt.Errorf("ツール %s の扱い %q は知らない値です", name, policy)
 	}
-	c, _, err := cs.store.Conversation(ctx, id)
+	c, err := cs.store.ConversationOnly(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -642,7 +642,7 @@ func (cs *Conversations) fitResult(set ConversationSettings, history []StoredMes
 		return res, false, err
 	}
 	// 残りを全部使うと、モデルが次に書く呼び出しや答えが入らない(次の回の checkFits で止まる)。残りの 3/4 までにして、1/4 を空けておく
-	cut, ok, err := cs.cutToFit(set, history, res, without+(limit-without)*3/4)
+	cut, ok, err := cs.cutToFit(set, history, res, without+(limit-without)*3/4, with, without)
 	if err != nil {
 		return res, false, err
 	}
@@ -661,33 +661,119 @@ func (cs *Conversations) fitResult(set ConversationSettings, history []StoredMes
 }
 
 // cutToFit は、結果の先頭から、今の組が target トークンに収まる長さだけを残し、切ったことと続きの取り方を書き添える。
-// 長さは二分探索で決める(数えるのは毎回、モデルに渡すのと同じ形の文字列。トークンと文字数の比は文の種類で違うため)。
 // 行の切れ目で切る(read_file の結果は行番号の付いた行なので、続きを offset で言える)。何も残らなければ ok が false。
-func (cs *Conversations) cutToFit(set ConversationSettings, history []StoredMessage, res StoredMessage, target int) (StoredMessage, bool, error) {
+//
+// 長さは、数えながら探す(数えるのは毎回、モデルに渡すのと同じ形の文字列。トークンと文字数の比は文の種類で違うため)。
+// with・without は、結果をそのまま足したときと、結果なしのときの今の組のトークン数(fitResult が数えたもの)。
+// トークン数は文字数にほぼ比例するので、その比で当たりを付けてから、その近くを探す(0069 の決定事項 9)。
+// 1〜全文字を二分探索すると十数回数えるが、当たりの近くから探せば数回で済む。決まる長さは、どちらで探しても同じ
+// (「入る一番長い形」。トークン数が文字数とともに増える限り)。
+func (cs *Conversations) cutToFit(set ConversationSettings, history []StoredMessage, res StoredMessage, target, with, without int) (StoredMessage, bool, error) {
 	runes := []rune(res.Content)
-	var best StoredMessage
-	found := false
-	lo, hi := 1, len(runes)-1 // 残す文字数の候補
-	for lo <= hi {
-		mid := (lo + hi) / 2
+	cut := func(keep int) StoredMessage {
 		c := res
-		c.Content = cutResult(res.ToolResult.Call.Name, runes, mid)
+		c.Content = cutResult(res.ToolResult.Call.Name, runes, keep)
+		return c
+	}
+	tokens := func(c StoredMessage) (int, error) {
+		return cs.turnTokens(set, append(slices.Clip(history), c))
+	}
+	// fits は、先頭 keep 文字を残した形が target に収まるか。1行も残らない形は短すぎるので、もっと長いほうを探す
+	fits := func(keep int) (bool, error) {
+		c := cut(keep)
 		if c.Content == "" {
-			lo = mid + 1
-			continue
+			return true, nil
 		}
-		n, err := cs.turnTokens(set, append(slices.Clip(history), c))
+		n, err := tokens(c)
+		return n <= target, err
+	}
+
+	// 当たりを付ける:比で決めたところを1回数え、外れた分を同じ比で直す
+	// (切った形には「ここで切りました」の文が付くので、比だけの当たりはその分ずれる)
+	guess := guessKeep(len(runes), target, with, without)
+	if c := cut(min(max(guess, 1), len(runes)-1)); c.Content != "" && with > without {
+		n, err := tokens(c)
 		if err != nil {
 			return res, false, err
 		}
-		if n <= target {
-			best, found = c, true
-			lo = mid + 1
-		} else {
-			hi = mid - 1
+		guess += int(int64(target-n) * int64(len(runes)) / int64(with-without))
+	}
+	keep, err := searchLongest(1, len(runes)-1, guess, max(1, len(runes)/512), fits)
+	if err != nil {
+		return res, false, err
+	}
+	if keep < 1 {
+		return StoredMessage{}, false, nil
+	}
+	best := cut(keep)
+	if best.Content == "" {
+		return StoredMessage{}, false, nil
+	}
+	return best, true, nil
+}
+
+// guessKeep は、結果の先頭を何文字残せば target に収まりそうかの当たり。
+// 結果の1文字あたりのトークン数 ≒ (with − without) ÷ 結果の文字数、として、残りの target − without を割る。
+func guessKeep(runes, target, with, without int) int {
+	if with <= without {
+		return runes / 2 // 比が分からない(結果が1トークンも増やさない)ときは真ん中から
+	}
+	return int(int64(runes) * int64(target-without) / int64(with-without))
+}
+
+// searchLongest は、lo〜hi のうち ok が true になる一番大きい値を返す(無ければ lo − 1)。
+// ok は、小さい値で true、ある所から先は false、という形であること(二分探索の前提)。
+//
+// guess から始め、true なら上へ、false なら下へ、step から幅を倍にしながら広げて、true と false の境目を挟む(指数探索)。
+// 挟んだら、その間を二分探索する。当たりが近く step が小さいほど、数える回数が少なくて済む(外れても、幅を倍にするので遠くまで届く)。
+func searchLongest(lo, hi, guess, step int, ok func(int) (bool, error)) (int, error) {
+	if lo > hi {
+		return lo - 1, nil
+	}
+	guess = min(max(guess, lo), hi)
+	yes, no := lo-1, hi+1 // yes: true と分かっている一番大きい値、no: false と分かっている一番小さい値
+	step = max(step, 1)
+	r, err := ok(guess)
+	if err != nil {
+		return 0, err
+	}
+	if r {
+		for yes = guess; yes < hi; step *= 2 {
+			next := min(yes+step, hi)
+			if r, err = ok(next); err != nil {
+				return 0, err
+			}
+			if !r {
+				no = next
+				break
+			}
+			yes = next
+		}
+	} else {
+		for no = guess; no > lo; step *= 2 {
+			next := max(no-step, lo)
+			if r, err = ok(next); err != nil {
+				return 0, err
+			}
+			if r {
+				yes = next
+				break
+			}
+			no = next
 		}
 	}
-	return best, found, nil
+	for no-yes > 1 {
+		mid := yes + (no-yes)/2
+		if r, err = ok(mid); err != nil {
+			return 0, err
+		}
+		if r {
+			yes = mid
+		} else {
+			no = mid
+		}
+	}
+	return yes, nil
 }
 
 // readLine は、read_file の結果の行の頭(行番号とタブ)。

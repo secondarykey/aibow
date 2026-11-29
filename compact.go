@@ -14,7 +14,8 @@ package aibow
 // どの方式でも DB の発言は消さない。画面には全部残し、モデルに渡す履歴だけを変える。
 //
 // 収まっているかは、実際にモデルに渡す文字列(チャットテンプレートを当てたもの)のトークン数で判断する。
-// トークン数は保存しない。モデルが変わると同じ文章でもトークン数が変わるので、毎回、今のモデルで数え直す。
+// トークン数は保存しない。モデルが変わると同じ文章でもトークン数が変わるので、今のモデルで数える。
+// 1回の送信の中で同じ内容を何度も確かめるので、数えた結果はモデルごとにメモリの中だけで覚えておく(count_cache.go。0069)。
 
 import (
 	"context"
@@ -72,7 +73,7 @@ func (p passing) usage(history []StoredMessage, limit int) Usage {
 // count は、チャットテンプレートを当てた文字列(= 実際にモデルに渡す文字列)のトークン数を数える。
 // ツールを使う会話では、ツールの説明もシステムプロンプトに入るので、その分も数える。
 func (cs *Conversations) count(p format.Prompt) (int, error) {
-	return cs.gen.CountTokens(p)
+	return cs.counts.count(cs.gen, p)
 }
 
 // passFrom は、要約(nil なら無し)と history[first:] を渡すときの内容を組み立てて数える。
@@ -114,6 +115,12 @@ func (cs *Conversations) Usage(ctx context.Context, id uuid.UUID) (Usage, error)
 	if err != nil {
 		return Usage{}, err
 	}
+	return cs.usage(ctx, conv, forModel(history))
+}
+
+// UsageOf は、もう読んだ会話と発言(Get で読んだもの)からメーターを出す。
+// 会話を開くとき、画面に返す発言をそのまま使い、保存先から読み直さないため(0068)。
+func (cs *Conversations) UsageOf(ctx context.Context, conv Conversation, history []StoredMessage) (Usage, error) {
 	return cs.usage(ctx, conv, forModel(history))
 }
 
@@ -611,9 +618,14 @@ func (cs *Conversations) generateSummary(ctx context.Context, id uuid.UUID, msgs
 	defer cs.setStopSummary(ctx, id, nil)
 
 	emit(ChatEvent{ConversationID: id, Type: "summarizing"})
-	out, st, err := cs.gen.Generate(sctx, format.Prompt{Messages: msgs, Think: false}, opt, func(string) {}, func(string) {}, func(t string) {
-		emit(ChatEvent{ConversationID: id, Type: "summary", Text: t})
+	// 要約の断片も、返事と同じく 50 ミリ秒ごとにまとめて送る(0068)
+	batch := newTextBatcher(textBatchInterval, func(_, text string) {
+		emit(ChatEvent{ConversationID: id, Type: "summary", Text: text})
 	})
+	out, st, err := cs.gen.Generate(sctx, format.Prompt{Messages: msgs, Think: false}, opt, func(string) {}, func(string) {}, func(t string) {
+		batch.Add("summary", t)
+	})
+	batch.Flush()
 	if err != nil {
 		return "", st, err
 	}

@@ -211,7 +211,7 @@ func (cs *Conversations) profileOfConversation(ctx context.Context, id uuid.UUID
 		}
 		return &d, nil
 	}
-	c, _, err := cs.store.Conversation(ctx, id)
+	c, err := cs.store.ConversationOnly(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -351,8 +351,8 @@ func (cs *Conversations) logRemoteTools(set ConversationSettings) {
 			skipped = append(skipped, t.Def().Name)
 		}
 	}
-	before, err1 := cs.gen.CountTokens(format.Prompt{Tools: tool.Defs(local)})
-	after, err2 := cs.gen.CountTokens(format.Prompt{Tools: tool.Defs(all)})
+	before, err1 := cs.count(format.Prompt{Tools: tool.Defs(local)})
+	after, err2 := cs.count(format.Prompt{Tools: tool.Defs(all)})
 	if err := errors.Join(err1, err2); err != nil {
 		log.Warnf("ツールの定義のトークン数を数えられません: %v", err)
 		return
