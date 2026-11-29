@@ -31,7 +31,7 @@ import { ModelBar } from "./components/ModelBar";
 import { Meter } from "./components/Meter";
 import { TitleBar } from "./components/TitleBar";
 import { ConversationList } from "./components/ConversationList";
-import { Splitter, useListWidth } from "./components/Splitter";
+import { Splitter } from "./components/Splitter";
 import { ChatView } from "./components/ChatView";
 import { NewChat } from "./components/NewChat";
 import { SettingsView, type Tab as SettingsTab } from "./components/SettingsView";
@@ -52,17 +52,12 @@ import type { ServerInfo } from "../bindings/github.com/secondarykey/aibow/mcp/c
 import type { ConversationRef, SharedRead } from "../bindings/github.com/secondarykey/aibow";
 import { useUnsaved } from "./unsaved";
 import { useScreenErrors } from "./app/useScreenErrors";
+import { useListPanel } from "./app/useListPanel";
 import { ImeFocusRelay } from "./imeFocus";
 import { errorMessage, operationEvents } from "./errors";
 import { setTheme } from "./theme";
 import { FIX, fixedTitle, grantedWorkspace, lockOf, locked } from "./profileRules";
-import { NARROW_QUERY, useMediaQuery } from "./mediaQuery";
-import { STORED_LAST_CONVERSATION, STORED_LIST_OPEN, loadStored, saveStored } from "./stored";
-
-// wideListOpen は、広いときに一覧を開いておくか(ハンバーガーで自分で開け閉めしたとき覚えたもの。覚えていなければ開く)
-function wideListOpen(): boolean {
-  return loadStored(STORED_LIST_OPEN) !== "false";
-}
+import { STORED_LAST_CONVERSATION, loadStored, saveStored } from "./stored";
 
 export default function App() {
   // 生成とモデルの読み込みは同時にできない(Go 側のコンテキストが1つしかないため)
@@ -83,41 +78,7 @@ export default function App() {
   const [diffOpen, setDiffOpen] = useState(false); // worktree の差分の画面(0039)
   // 入力欄に打っている文。設定の画面を開くと入力欄は消えるので、戻ったときに続きを打てるようにここで持つ
   const [text, setText] = useState("");
-  const narrow = useMediaQuery(NARROW_QUERY);
-  // 一覧を開いているか。広いときは、広いときに自分で開け閉めした状態(stored.ts。起動をまたいで覚える)にする。狭いときは閉じて始める
-  const [listOpen, setListOpen] = useState(
-    () => !window.matchMedia(NARROW_QUERY).matches && wideListOpen(),
-  );
-  // 狭くなったら一覧を閉じる。狭いまま開いたときは、閉じずに会話の上に重ねて出す(overlay)。
-  // 広くなったら、広いときに自分で開け閉めした状態に戻す(狭いときに重ねて出していたかどうかは引き継がない)
-  useEffect(() => {
-    setListOpen(!narrow && wideListOpen());
-  }, [narrow]);
-  // 設定・管理の画面を開いている間は、広いときも一覧を畳んだ細い列にする(会話の外にいることを、一覧の出方で見せる。0063 の決定事項 2・9)。
-  // 覚えている開け閉め(listOpen と STORED_LIST_OPEN)は変えず、渡す値だけを変えるので、閉じて会話に戻ると開く前の開け閉めに戻る。
-  // その間にハンバーガーを押したら、そのときだけ一覧を開く(peek。決定事項 10)。設定・管理を閉じた・開き直したら戻す
   const offChat = settingsOpen || adminOpen;
-  const [peek, setPeek] = useState(false);
-  useEffect(() => setPeek(false), [offChat]);
-  // 広いときに会話の横に出す一覧が開いているか(狭いときは listOpen を overlay で重ねて出すので、今のまま。決定事項 12)
-  const wideOpen = !narrow && (offChat ? peek : listOpen);
-  // shownOpen は、今見えている一覧が開いているか。setShown はそれを開け閉めする(F2 で名前を変えるために開くときなど。覚えない)
-  const shownOpen = narrow ? listOpen : wideOpen;
-  const setShown = (open: boolean) => (!narrow && offChat ? setPeek(open) : setListOpen(open));
-  const overlay = narrow && listOpen;
-  // 重ねて出している一覧は、会話を選ぶ・「+ 新規」・「設定」を押したら閉じる(選んだものが見えるように)
-  const closeOverlay = () => {
-    if (overlay) setListOpen(false);
-  };
-  useEffect(() => {
-    if (!overlay) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setListOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [overlay]);
-  const listWidth = useListWidth(); // 会話の一覧の幅(一覧の右の仕切りで変える)
   // 入力欄にフォーカスを移す合図。会話を開いた・「+ 新規」を押したあとに進める(Composer の focusKey)
   const [focusKey, setFocusKey] = useState(0);
   const focusInput = () => setFocusKey(n => n + 1);
@@ -260,32 +221,9 @@ export default function App() {
     if (currentId === null) setConvSettingsOpen(false);
   }, [currentId]);
 
-  // 名前を変えている会話。一覧のダブルクリックか F2 で入力欄になる。
-  // 狭いときに重ねて出す一覧は、1回目のクリックで会話を開いて閉じてしまい、ダブルクリックが届かない。そこで F2 でも入れるようにし、
-  // 一覧の外(入力欄など)で押しても効くよう、状態は一覧ではなくここで持つ(狭いときは一覧が2つ出ているため)
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  // F2 のために一覧を開いたか。開いたのなら、名前を決めたら閉じて元に戻す
-  const openedForRename = useRef(false);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "F2" || e.isComposing || currentId === null || unavailable || renamingId !== null) return;
-      e.preventDefault();
-      if (!shownOpen) {
-        openedForRename.current = true;
-        setShown(true);
-      }
-      setRenamingId(currentId);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [currentId, unavailable, renamingId, shownOpen, narrow, offChat]);
-  const endRename = () => {
-    setRenamingId(null);
-    if (openedForRename.current) {
-      openedForRename.current = false;
-      setShown(false);
-    }
-  };
+  // 会話の一覧の開け閉めと幅・F2 で名前を変える(app/useListPanel.ts)
+  const { wideOpen, overlay, closeOverlay, setListOpen, onToggleOpen, listWidth, renamingId, setRenamingId, endRename } =
+    useListPanel({ offChat, currentId, unavailable });
 
   // 「+ 新規」: 新しい会話の画面に移る。会話そのものは、そこで最初に送信したときに作る
   const home = convs.current === null;
@@ -824,17 +762,7 @@ export default function App() {
     canAdmin: canAdmin(models.manage),
     onToggleAdmin: toggleAdmin,
     onOpenAccount: openAccount,
-    onToggleOpen: () => {
-      // 設定・管理の画面を開いている間に開け閉めするのは、そのときだけ(覚えない。0063 の決定事項 10)
-      if (!narrow && offChat) {
-        setPeek(!peek);
-        return;
-      }
-      // 自分で開け閉めしたときだけ覚える(狭くなって自動で閉じた・F2 のために開いた、は覚えない)。
-      // 狭いときに重ねて出す一覧は、そのときだけのものなので覚えない
-      if (!narrow) saveStored(STORED_LIST_OPEN, String(!listOpen));
-      setListOpen(!listOpen);
-    },
+    onToggleOpen,
     // 設定・管理の画面を開いている間は、開いている会話を選んだ色にしない(その会話の設定を触っているように見えないように。決定事項 11)
     showCurrent: !offChat,
     width: listWidth.width,
