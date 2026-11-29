@@ -97,7 +97,7 @@ func (s *Service) ConfirmTool(ctx context.Context, id uuid.UUID, reqID string, a
 	}
 	if s.browser {
 		// ほかの人の会話の確認には答えさせない(会話が ctx の利用者のものかを、保存先で確かめる)
-		if _, _, err := s.convs.Get(ctx, id); err != nil {
+		if _, err := s.convs.GetOnly(ctx, id); err != nil {
 			return err
 		}
 	}
@@ -255,7 +255,7 @@ func (s *Service) logWrite(ctx context.Context, m *aibow.StoredMessage, who stri
 	}
 	// ワークスペースは会話のプロファイルで決まる(書くことはまれなので、そのつど会話を引く)。引けなくてもログは残す
 	where := "サーバーのワークスペース"
-	if c, _, err := s.convs.Get(ctx, m.ConversationID); err == nil {
+	if c, err := s.convs.GetOnly(ctx, m.ConversationID); err == nil {
 		if ws, name := s.convs.ServerFolderName(c.Settings, strings.TrimSpace(folder)); ws != "" {
 			where = fmt.Sprintf("サーバーのワークスペース %s のフォルダ %s", ws, name)
 		}

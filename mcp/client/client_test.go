@@ -3,6 +3,7 @@ package client
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -145,13 +146,16 @@ func memoryManager(t *testing.T, configs map[string]ServerConfig) (*Manager, *lo
 	l := captureLogs(t)
 	m := New(configs, Options{Version: "test"})
 	var sessions []*mcp.ServerSession
+	var mu sync.Mutex // Start はサーバーを同時に起動する(0068)ので、sessions に足すところを守る
 	m.transport = func(string, ServerConfig, string, io.Writer) (mcp.Transport, error) {
 		ct, st := mcp.NewInMemoryTransports()
 		ss, err := newTestServer().Connect(context.Background(), st, nil)
 		if err != nil {
 			return nil, err
 		}
+		mu.Lock()
 		sessions = append(sessions, ss)
+		mu.Unlock()
 		return ct, nil
 	}
 	t.Cleanup(m.Close)
@@ -510,6 +514,42 @@ func TestRestartAfterServerDies(t *testing.T) {
 }
 
 // 起動できないサーバーはエラーを返し、ほかのサーバーは起動する
+// 選んだサーバーは同時に起動する。起動に時間のかかるサーバーが3つあっても、待つのは足し算ではなく1つ分ほど。
+// 起動できないサーバーがあっても、ほかは使え、結果は名前の順に並ぶ(0068 の完了の条件 5)
+func TestStartInParallel(t *testing.T) {
+	const slow = 300 * time.Millisecond
+	m, l, _ := memoryManager(t, map[string]ServerConfig{
+		"c-slow": {Command: "c"}, "a-slow": {Command: "a"}, "b-broken": {Command: "b"}, "d-slow": {Command: "d"},
+	})
+	inMemory := m.transport
+	m.transport = func(name string, cfg ServerConfig, workDir string, w io.Writer) (mcp.Transport, error) {
+		time.Sleep(slow) // 子プロセスを立ち上げるのに時間がかかるサーバーの代わり
+		if name == "b-broken" {
+			return nil, errors.New("起動できないサーバー")
+		}
+		return inMemory(name, cfg, workDir, w)
+	}
+	begin := time.Now()
+	started, errs := m.Start(context.Background(), "", m.Servers())
+	took := time.Since(begin)
+	if !slices.Equal(started, []string{"a-slow", "c-slow", "d-slow"}) {
+		t.Errorf("起動したサーバー(名前の順): %v", started)
+	}
+	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "b-broken") {
+		t.Errorf("起動できないサーバーのエラー: %v", errs)
+	}
+	t.Logf("4 つのサーバー(1 つ %v)の起動にかかった時間: %v", slow, took)
+	if took >= 3*slow {
+		t.Errorf("起動に %v かかった(同時なら %v ほど。1つずつだと %v)", took, slow, 4*slow)
+	}
+	if got := names(m.Tools("", m.Servers())); len(got) != 12 {
+		t.Errorf("起動できたサーバーのツールは使える: %v", got)
+	}
+	if !l.contains("MCP のサーバー 3 つを起動しました") {
+		t.Error("起動にかかった時間のログがありません")
+	}
+}
+
 func TestStartError(t *testing.T) {
 	captureLogs(t) // ログは見ないが、テストの出力に混ぜない
 	m := New(map[string]ServerConfig{

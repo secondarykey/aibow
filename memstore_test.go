@@ -8,6 +8,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"uuid"
@@ -21,6 +22,8 @@ type memStore struct {
 	profiles    []Profile
 	settings    map[string]string // アプリ全体の設定
 	user        map[string]string // 人ごとの設定
+	// fullReads は、会話を発言ごと読んだ回数(Conversation。0068 で、会話の行しか使わないところが読んでいないかを確かめる)
+	fullReads atomic.Int32
 }
 
 func newMemStore() *memStore {
@@ -147,6 +150,7 @@ func (s *memStore) ListConversations(_ context.Context) ([]Conversation, error) 
 }
 
 func (s *memStore) Conversation(_ context.Context, id uuid.UUID) (Conversation, []StoredMessage, error) {
+	s.fullReads.Add(1)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c, ok := s.convs[id]
@@ -161,6 +165,16 @@ func (s *memStore) Conversation(_ context.Context, id uuid.UUID) (Conversation, 
 	}
 	slices.SortFunc(ms, func(a, b StoredMessage) int { return a.ID.Compare(b.ID) })
 	return c, ms, nil
+}
+
+func (s *memStore) ConversationOnly(_ context.Context, id uuid.UUID) (Conversation, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c, ok := s.convs[id]
+	if !ok {
+		return Conversation{}, ErrNotFound
+	}
+	return c, nil
 }
 
 func (s *memStore) CreateConversation(_ context.Context, c Conversation) error {

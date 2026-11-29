@@ -126,7 +126,7 @@ func (cs *Conversations) SetWorktreeName(ctx context.Context, id uuid.UUID, name
 
 // saveWorktreeName は、会話の設定の worktree の名前だけを書き換えて保存する。overwrite でなければ、すでに名前があるときは変えない。
 func (cs *Conversations) saveWorktreeName(ctx context.Context, id uuid.UUID, name string, overwrite bool) error {
-	c, _, err := cs.store.Conversation(ctx, id)
+	c, err := cs.store.ConversationOnly(ctx, id)
 	if err != nil {
 		return err
 	}

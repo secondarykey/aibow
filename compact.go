@@ -117,6 +117,12 @@ func (cs *Conversations) Usage(ctx context.Context, id uuid.UUID) (Usage, error)
 	return cs.usage(ctx, conv, forModel(history))
 }
 
+// UsageOf は、もう読んだ会話と発言(Get で読んだもの)からメーターを出す。
+// 会話を開くとき、画面に返す発言をそのまま使い、保存先から読み直さないため(0068)。
+func (cs *Conversations) UsageOf(ctx context.Context, conv Conversation, history []StoredMessage) (Usage, error) {
+	return cs.usage(ctx, conv, forModel(history))
+}
+
 func (cs *Conversations) usage(ctx context.Context, conv Conversation, history []StoredMessage) (Usage, error) {
 	p, err := cs.plan(ctx, conv, history)
 	if err != nil {
@@ -611,9 +617,14 @@ func (cs *Conversations) generateSummary(ctx context.Context, id uuid.UUID, msgs
 	defer cs.setStopSummary(ctx, id, nil)
 
 	emit(ChatEvent{ConversationID: id, Type: "summarizing"})
-	out, st, err := cs.gen.Generate(sctx, format.Prompt{Messages: msgs, Think: false}, opt, func(string) {}, func(string) {}, func(t string) {
-		emit(ChatEvent{ConversationID: id, Type: "summary", Text: t})
+	// 要約の断片も、返事と同じく 50 ミリ秒ごとにまとめて送る(0068)
+	batch := newTextBatcher(textBatchInterval, func(_, text string) {
+		emit(ChatEvent{ConversationID: id, Type: "summary", Text: text})
 	})
+	out, st, err := cs.gen.Generate(sctx, format.Prompt{Messages: msgs, Think: false}, opt, func(string) {}, func(string) {}, func(t string) {
+		batch.Add("summary", t)
+	})
+	batch.Flush()
 	if err != nil {
 		return "", st, err
 	}

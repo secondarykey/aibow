@@ -86,23 +86,32 @@ func (s *SQLite) ListConversations(ctx context.Context) ([]aibow.Conversation, e
 }
 
 func (s *SQLite) Conversation(ctx context.Context, id uuid.UUID) (aibow.Conversation, []aibow.StoredMessage, error) {
-	owner, err := s.owner(ctx)
+	c, err := s.ConversationOnly(ctx, id)
 	if err != nil {
-		return aibow.Conversation{}, nil, err
-	}
-	// ほかの人の会話は、無い会話と同じに扱う(あることも見せない)
-	c, err := scanConversation(s.db.QueryRowContext(ctx, conversationSelect+" WHERE id = ? AND owner = ?", id.String(), owner))
-	if errors.Is(err, sql.ErrNoRows) {
-		return c, nil, aibow.ErrNotFound
-	}
-	if err != nil {
-		return c, nil, err
-	}
-	if c.ShareWith, c.ShareGroups, err = s.shareNames(ctx, "conversation", c.Share, id); err != nil {
 		return c, nil, err
 	}
 	ms, err := s.messages(ctx, id)
 	return c, ms, err
+}
+
+// ConversationOnly は会話の行だけを読む(発言・ファイル・要約は読まない。0068)。共有の相手の名前は読む。
+func (s *SQLite) ConversationOnly(ctx context.Context, id uuid.UUID) (aibow.Conversation, error) {
+	owner, err := s.owner(ctx)
+	if err != nil {
+		return aibow.Conversation{}, err
+	}
+	// ほかの人の会話は、無い会話と同じに扱う(あることも見せない)
+	c, err := scanConversation(s.db.QueryRowContext(ctx, conversationSelect+" WHERE id = ? AND owner = ?", id.String(), owner))
+	if errors.Is(err, sql.ErrNoRows) {
+		return c, aibow.ErrNotFound
+	}
+	if err != nil {
+		return c, err
+	}
+	if c.ShareWith, c.ShareGroups, err = s.shareNames(ctx, "conversation", c.Share, id); err != nil {
+		return c, err
+	}
+	return c, nil
 }
 
 func (s *SQLite) CreateConversation(ctx context.Context, c aibow.Conversation) error {

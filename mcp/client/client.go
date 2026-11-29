@@ -368,8 +368,18 @@ func selected(names, use []string) []string {
 // Start は、作業フォルダ workDir の会話で使うサーバー(use)のうち、まだ動いていないものを起動する。
 // 起動したサーバーの名前と、起動できなかったサーバーのエラーを返す(起動できなくても、ほかのサーバーと会話は続けられる)。
 // workDir が空なら、${workdir} を使うサーバーは起動しない。会話で選んでいないサーバーも起動しない。
+//
+// 起動は同時に行い、全部が終わるのを待つ(0068)。サーバーの起動は、子プロセスを立ち上げて初期化のやり取りを済ませるまで
+// 数秒かかることがあり、1つずつだと待つ時間が足し算になるため(同時なら、いちばん遅いサーバーの時間で済む)。
+// 返す started と errs は名前の順(終わった順にすると、画面とログの順が毎回変わるため)。
 func (m *Manager) Start(ctx context.Context, workDir string, use []string) (started []string, errs []error) {
 	configs, names := m.current()
+	type job struct {
+		name string
+		key  serverKey
+		cfg  ServerConfig
+	}
+	var jobs []job
 	for _, name := range selected(names, use) {
 		cfg := configs[name]
 		k := serverKey{name: name}
@@ -386,11 +396,29 @@ func (m *Manager) Start(ctx context.Context, workDir string, use []string) (star
 		if ok || closed {
 			continue
 		}
-		if err := m.startAndKeep(ctx, k, cfg); err != nil {
-			errs = append(errs, fmt.Errorf("MCP のサーバー %s を起動できません: %w", name, err))
+		jobs = append(jobs, job{name, k, cfg})
+	}
+	if len(jobs) == 0 {
+		return nil, nil
+	}
+
+	begin := time.Now()
+	results := make([]error, len(jobs)) // jobs と同じ順(名前の順)。goroutine はそれぞれ自分の場所にだけ書く
+	var wg sync.WaitGroup
+	for i, j := range jobs {
+		wg.Go(func() { results[i] = m.startAndKeep(ctx, j.key, j.cfg) })
+	}
+	wg.Wait()
+	for i, j := range jobs {
+		if err := results[i]; err != nil {
+			errs = append(errs, fmt.Errorf("MCP のサーバー %s を起動できません: %w", j.name, err))
 			continue
 		}
-		started = append(started, name)
+		started = append(started, j.name)
+	}
+	if len(started) > 0 {
+		// 学習用: 同時に起動すると、合計がいちばん遅いサーバーの時間に近くなる(1つずつなら足し算)
+		log.Infof("MCP のサーバー %d つを起動しました(%.1f 秒)", len(started), time.Since(begin).Seconds())
 	}
 	return started, errs
 }

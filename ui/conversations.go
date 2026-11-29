@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 	"uuid"
 
 	"github.com/secondarykey/aibow"
@@ -44,6 +45,7 @@ func (s *Service) Conversation(ctx context.Context, id uuid.UUID) (ConversationD
 	if s.startupErr != nil {
 		return ConversationDetail{}, s.startupErr
 	}
+	start := time.Now()
 	c, ms, err := s.convs.Get(ctx, id)
 	if err != nil {
 		return ConversationDetail{}, err
@@ -53,7 +55,8 @@ func (s *Service) Conversation(ctx context.Context, id uuid.UUID) (ConversationD
 		return ConversationDetail{}, err
 	}
 	g := s.convs.Generating(ctx)
-	u, err := s.Usage(ctx, id)
+	// メーターは、いま読んだ発言から出す(Usage を呼ぶと会話をもう一度読むため。0068)
+	u, err := meter(s.convs.UsageOf(ctx, c, ms))
 	if err != nil {
 		return ConversationDetail{}, err
 	}
@@ -61,6 +64,8 @@ func (s *Service) Conversation(ctx context.Context, id uuid.UUID) (ConversationD
 	if err != nil {
 		return ConversationDetail{}, err
 	}
+	// 学習用: 会話を開くのにかかった時間(メーターの計算=会話全体のトークン化を含む)。開くたびに出るので Debug にする(0068)
+	log.Debugf("会話「%s」(%s)を開きました(発言 %d 件・%.2f 秒)", c.Title, c.ID, len(ms), time.Since(start).Seconds())
 	return ConversationDetail{Conversation: c, Messages: ms, Compactions: comps, Generating: g != nil && *g == id, Usage: u, Profile: p,
 		Workspace: s.convs.ServerWorkspaceName(c.Settings)}, nil
 }
@@ -72,10 +77,14 @@ func (s *Service) Usage(ctx context.Context, id uuid.UUID) (*aibow.Usage, error)
 	if s.startupErr != nil {
 		return nil, s.startupErr
 	}
-	u, err := s.convs.Usage(ctx, id)
-	// モデルが無い(降ろした)・書式に未対応のモデルなら、数えられないのでメーターを出さない。
-	// エラーにすると会話を開くこと(Conversation)まで失敗し、開くたびにエラーのカードが積み重なるため(未対応なことは読み込んだときと送信したときに伝える)
-	// 画像の付いた会話を、画像を読めないモデルで開いたときも同じ(0030。送ったときに理由を伝える)
+	return meter(s.convs.Usage(ctx, id))
+}
+
+// meter は、メーターを数えた結果を画面に返す形にする。
+// モデルが無い(降ろした)・書式に未対応のモデルなら、数えられないのでメーターを出さない(null)。
+// エラーにすると会話を開くこと(Conversation)まで失敗し、開くたびにエラーのカードが積み重なるため(未対応なことは読み込んだときと送信したときに伝える)
+// 画像の付いた会話を、画像を読めないモデルで開いたときも同じ(0030。送ったときに理由を伝える)
+func meter(u aibow.Usage, err error) (*aibow.Usage, error) {
 	if errors.Is(err, engine.ErrNoModel) || errors.Is(err, format.ErrUnsupported) || errors.Is(err, engine.ErrNoVision) {
 		return nil, nil
 	}
@@ -174,7 +183,7 @@ func (s *Service) UpdateConversationSettings(ctx context.Context, id uuid.UUID, 
 		return s.startupErr
 	}
 	if s.browser {
-		c, _, err := s.convs.Get(ctx, id)
+		c, err := s.convs.GetOnly(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -192,7 +201,7 @@ func (s *Service) SaveConversationSettings(ctx context.Context, id uuid.UUID, se
 	if s.startupErr != nil {
 		return s.startupErr
 	}
-	c, _, err := s.convs.Get(ctx, id)
+	c, err := s.convs.GetOnly(ctx, id)
 	if err != nil {
 		return err
 	}

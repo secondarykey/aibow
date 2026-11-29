@@ -32,6 +32,9 @@ type Store interface {
 	ListConversations(ctx context.Context) ([]Conversation, error)
 	// Conversation は会話1つと、その発言を古い順に返す。無ければ ErrNotFound。
 	Conversation(ctx context.Context, id uuid.UUID) (Conversation, []StoredMessage, error)
+	// ConversationOnly は会話の行だけを返す(発言・ファイル・要約は読まない。共有の相手の名前は読む)。無ければ ErrNotFound。
+	// 名前の変更・設定の保存のように、会話の行しか使わないところで使う(発言が多い会話や画像の付いた会話でも軽いように。0068)
+	ConversationOnly(ctx context.Context, id uuid.UUID) (Conversation, error)
 	CreateConversation(ctx context.Context, c Conversation) error
 	// UpdateConversation はタイトル・設定・プロファイル・更新日時を書き換える。無ければ ErrNotFound。
 	UpdateConversation(ctx context.Context, c Conversation) error
