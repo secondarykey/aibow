@@ -1,7 +1,7 @@
 // theme.ts: 画面の明るさ(ライト / ダーク)。設定の「システム」なら OS の設定に合わせる。
 //
 // 実際に使う明るさ(light / dark)はここで1つに決め、<html data-theme="…"> に書く。
-// CSS(style.css の :root[data-theme="dark"])も mermaid の図の配色(useDarkTheme)も、この値だけを見る。
+// CSS(styles/base.css の :root[data-theme="dark"])も mermaid の図の配色(useDarkTheme)も、この値だけを見る。
 // OS の設定(prefers-color-scheme)を直接見る場所を1つにしておくと、「システム」と手で選んだ明るさが食い違わない。
 //
 // 設定は Go の DB(画面の設定 DisplaySettings.Theme)が正。ただし Go から設定が届くのは画面を描いたあとなので、

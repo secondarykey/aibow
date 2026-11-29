@@ -171,6 +171,7 @@ OpenAI 互換のクライアント(Cline など)⇄ HTTP(S)(既定は 127.0.0.1�
 ```bash
 gofmt -l .                       # 整形が必要なファイルを表示(何も出なければ OK。_cmd も含む)
 go test ./...                    # 書式(公式テンプレートとの一致)、思考とツール呼び出しの振り分け、ツール、エージェントループ、Ollama の目録、会話の仕組み、compact、設定の引き継ぎ、SQLite(マイグレーション)のテスト(モデル不要)
+go test ./_cmd/aibow-server ./_cmd/aibow-mcp ./_cmd/dev  # aibow-server などのテスト(設定の強さの順・管理者の API など。_ で始まるフォルダは ./... に入らない)
 (cd _cmd/aibow && go test .)     # 画面のアプリのテスト(起動のときの設定・aibow-server のつなぎ先。別モジュールなので ./... に入らない)
 (cd _cmd/aibow && wails3 build)  # バインディング生成 → 画面の型チェックとビルド(tsc + vite)→ Go のビルド
 go vet ./... ./_cmd/aibow ./_cmd/aibow-mcp ./_cmd/aibow-server  # よくある間違いを静的チェック(./... は _cmd を含まないので並べる)

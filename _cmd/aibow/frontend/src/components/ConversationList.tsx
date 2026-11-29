@@ -161,7 +161,7 @@ function ConversationListView({
 
   const settingsCls = settingsOpen ? "settings active" : "settings";
   // 管理の画面の入口(盾)。管理できる人にだけ、歯車の隣に出す(0032 の決定事項 5)。
-  // 管理の画面を開いている間は注意の色にする(ほかの人に効く画面にいることを、入口でも見せる。0063 の決定事項 15。色は style.css)
+  // 管理の画面を開いている間は注意の色にする(ほかの人に効く画面にいることを、入口でも見せる。0063 の決定事項 15。色は styles/list.css)
   const adminBtn = canAdmin && (
     <button className={"icon-btn admin" + (adminOpen ? " active" : "")} title="管理" onClick={onToggleAdmin}><LuShield /></button>
   );

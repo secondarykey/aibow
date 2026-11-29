@@ -1,0 +1,168 @@
+/* 画面の CSS は main.tsx が import する順(base → chat → list → settings → composer → profile → login-share)に並べる。
+   同じ強さのルールは後に書いたものが勝つので、順を変えると見た目が変わる(0070。分ける前の style.css の上から順に切っただけ)。
+   ここ: 会話の一覧(仕切り・新規と検索・一覧の下・並べ方・まとまりの見出し・会話の印) */
+
+nav.conversations {
+  width: 230px; flex-shrink: 0; border-right: 1px solid var(--border); background: var(--panel);
+  display: flex; flex-direction: column; font-size: 13px; min-height: 0;
+}
+/* 幅は仕切り(Splitter.tsx)で変える。ウィンドウを狭めたときも、会話の側に 280px を残す */
+nav.conversations:not(.collapsed) { min-width: 160px; max-width: calc(100vw - 280px); }
+/* 狭いウィンドウ(720px 以下)で開いた一覧は、会話の上に重ねて出す(App.tsx の overlay)。
+   後ろの会話には影をかけ、影を押すと閉じる。一覧は会話の側に少なくとも 48px(畳んだ列の幅)を残す */
+.list-overlay { position: fixed; inset: 0; z-index: 30; display: flex; background: rgba(0, 0, 0, .32); }
+.list-overlay nav.conversations:not(.collapsed) { max-width: calc(100vw - 48px); box-shadow: 4px 0 18px rgba(0, 0, 0, .22); }
+/* 一覧と会話の間の仕切り。一覧の右の境目に重ねて置く(つかみやすいよう、見た目の線より広い 7px) */
+.splitter {
+  flex-shrink: 0; width: 7px; margin: 0 -4px 0 -3px; position: relative; z-index: 5;
+  cursor: col-resize; --wails-draggable: no-drag; touch-action: none;
+}
+.splitter::after {
+  content: ""; position: absolute; top: 0; bottom: 0; left: 2px; width: 3px;
+  background: transparent; transition: background .12s;
+}
+.splitter:hover::after, body.resizing-list .splitter::after { background: var(--accent); }
+body.resizing-list { cursor: col-resize; user-select: none; -webkit-user-select: none; }
+/* 一覧の上(タイトルバーと同じ高さ)と、畳んだときの細い列は、空いているところをつかむとウィンドウが動く */
+nav.conversations .nav-top {
+  height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 6px; margin-bottom: 6px;
+  --wails-draggable: drag;
+}
+nav.conversations.collapsed { --wails-draggable: drag; }
+nav.conversations button, nav.conversations input { --wails-draggable: no-drag; }
+/* 「+ 新規」は一覧の一番上の行。会話の行(.conversation .title)と同じ形にして、一覧の一部に見せる */
+nav.conversations .new {
+  flex-shrink: 0; display: flex; align-items: center; gap: 6px; margin: 0 6px 6px; padding: 7px 8px;
+  border: none; border-radius: 6px; background: transparent; text-align: left;
+}
+nav.conversations .new:hover:not(:disabled) { background: var(--bg); }
+nav.conversations .new svg { font-size: 15px; flex-shrink: 0; }
+/* 新規(+)と検索ボックスの行(0055)。新規はアイコンだけにして、残りの幅を検索ボックスにする */
+nav.conversations .new-row { flex-shrink: 0; display: flex; align-items: center; gap: 4px; margin: 0 6px 6px; }
+nav.conversations .new-row .new { margin: 0; }
+.list-search {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0 6px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--muted);
+}
+.list-search:focus-within { border-color: var(--accent); }
+.list-search svg { flex-shrink: 0; font-size: 13px; }
+.list-search input {
+  flex: 1; min-width: 0; padding: 5px 0; border: none; background: transparent; outline: none;
+  font: inherit; font-size: 12px; color: var(--text);
+}
+.list-empty { padding: 8px; color: var(--muted); font-size: 12px; }
+nav.conversations.collapsed { width: 48px; align-items: center; padding: 2px 0 10px; gap: 6px; }
+nav.conversations.collapsed .spacer { flex: 1; }
+.icon-btn {
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 32px; height: 32px; padding: 0; font-size: 18px; border: none; background: transparent;
+}
+.icon-btn:hover:not(:disabled) { background: var(--bg); }
+nav.conversations ul { list-style: none; margin: 0; padding: 0 6px 10px; overflow-y: auto; flex: 1; }
+/* 一覧の下: 左にアプリの名前とバージョン、右に設定(アイコンだけ) */
+nav.conversations .footer { border-top: 1px solid var(--border); padding: 6px 10px; display: flex; align-items: center; gap: 8px; }
+nav.conversations .footer .settings { margin-left: auto; }
+.app-name { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-version { margin-left: 6px; font-weight: 400; font-size: 12px; color: var(--muted); }
+/* サーバーモードのときの aibow-server のアイコン(0056)。バージョンの文字に合わせた大きさ。つながらないときは警告の色 */
+.app-server { display: inline-flex; vertical-align: -1px; margin-left: 5px; font-size: 12px; color: var(--muted); }
+.app-server.down { color: var(--warn); }
+/* 一覧の下の、ログインしている人の名前(ブラウザでログインが要るときだけ)。押すと上にメニュー(ログアウト)を出す */
+.user-menu { position: relative; min-width: 0; }
+.user-btn {
+  display: flex; align-items: center; gap: 4px; max-width: 120px; padding: 4px 6px;
+  border: none; background: transparent; color: var(--muted); font-size: 12px;
+}
+button.user-btn:hover { background: var(--bg); color: var(--text); }
+.user-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.split-menu.up { top: auto; bottom: 100%; left: 0; right: auto; margin: 0 0 2px; }
+nav.conversations .settings.active { background: var(--bg); border-color: var(--accent); }
+nav.conversations.collapsed .settings.active { color: var(--accent); }
+/* 管理の画面の盾(0032)。歯車の左に並べ、歯車の代わりに右へ寄せる */
+nav.conversations .footer .admin { margin-left: auto; }
+nav.conversations .footer .admin + .settings { margin-left: 0; }
+/* 管理の画面を開いている間の盾は、管理の画面と同じ注意の色(0063 の決定事項 15。今どこにいるかを入口でも見せる) */
+nav.conversations .admin.active { background: var(--bg); border-color: var(--warn); color: var(--warn); }
+.conversation { display: flex; align-items: center; border-radius: 6px; margin-bottom: 2px; }
+.conversation:hover, .conversation.current { background: var(--bg); }
+.conversation.current .title { font-weight: 600; }
+/* 行の中のボタンは枠も背景も無し。確かめる段の「削除」(danger)は外す(赤く塗るのは button.danger の1か所。0056) */
+.conversation button:not(.danger) { border: none; background: transparent; }
+.conversation .title {
+  flex: 1; min-width: 0; text-align: left; padding: 7px 8px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 行の右は、削除(×)と会話の印が同じ場所を使う。幅をそろえて、入れ替わっても名前の幅が動かないようにする */
+.conversation .delete, .conversation .running-mark {
+  flex-shrink: 0; width: 28px; padding: 4px 0; display: inline-flex; align-items: center; justify-content: center;
+}
+.conversation .delete { color: var(--muted); visibility: hidden; }
+.conversation .delete:hover:not(:disabled) { color: var(--error); }
+.conversation:hover .delete, .conversation.current .delete { visibility: visible; }
+.conversation .delete .dot, .conversation .running-mark .dot { margin: 0; }
+/* 非アクティブにする / 戻す(0055)。削除の左。削除と同じく、マウスを乗せた行と開いている行だけに出す */
+.conversation .inactive-toggle {
+  flex-shrink: 0; width: 24px; padding: 4px 0; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--muted); visibility: hidden;
+}
+.conversation .inactive-toggle:hover:not(:disabled) { color: var(--text); }
+.conversation:hover .inactive-toggle, .conversation.current .inactive-toggle { visibility: visible; }
+/* 一覧の一番下の「非アクティブ(n)」の折りたたみ。中の会話は、ワークスペースのまとまりと同じく少し下げる */
+.conv-group-head.inactive-head { margin-top: 10px; }
+nav.conversations .inactive-head ~ .conversation { margin-left: 12px; }
+/* 送信している間の印は、いつも出す(削除できない間なので、ゴミ箱の代わり) */
+/* 終わったあとの印も、いつも出す。マウスを乗せたときだけゴミ箱に替える */
+.conversation .delete.has-mark { visibility: visible; }
+.conversation .delete.has-mark .x { display: none; }
+.conversation:hover .delete.has-mark .dot { display: none; }
+.conversation:hover .delete.has-mark .x { display: inline; }
+/* 会話の一覧の並べ方(0038。ConversationList.tsx の GroupingMenu)。一覧の上の右端に、今の並べ方のアイコン。押すと下に並べ方を選ぶメニュー */
+.grouping-menu { position: relative; margin-left: auto; }
+.grouping-menu .icon-btn { width: 28px; height: 28px; font-size: 16px; color: var(--muted); }
+.grouping-menu .icon-btn:hover:not(:disabled) { color: var(--text); }
+.grouping-menu .split-menu button { display: flex; align-items: center; gap: 6px; }
+.grouping-check { width: 14px; display: inline-flex; flex-shrink: 0; }
+/* ワークスペースごとのときの、まとまりの見出し(押すと開け閉め・右の + でそのワークスペースの新しい会話)。中の会話は少し下げる */
+.conv-group-head { display: flex; align-items: center; margin: 8px 0 2px; }
+.conv-group-head:first-child { margin-top: 0; }
+.conv-group-toggle {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 3px 4px;
+  border: none; border-radius: 4px; background: transparent; color: var(--muted); font-size: 12px; text-align: left;
+}
+.conv-group-toggle:hover { background: var(--bg); color: var(--text); }
+.conv-group-toggle svg { flex-shrink: 0; }
+.conv-group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+/* 「ワークスペースなし」「この PC に無いワークスペース」は、ワークスペースの名前と見分けられるよう太字にしない */
+.conv-group-head.other .conv-group-name { font-weight: 400; }
+.conv-group-count { flex-shrink: 0; font-size: 11px; }
+.conv-group-toggle .dot { flex-shrink: 0; width: 8px; height: 8px; margin: 0 0 0 4px; }
+.conv-group-new {
+  flex-shrink: 0; width: 28px; padding: 3px 0; display: inline-flex; align-items: center; justify-content: center;
+  border: none; border-radius: 4px; background: transparent; color: var(--muted);
+}
+.conv-group-new:hover:not(:disabled) { background: var(--bg); color: var(--text); }
+nav.conversations ul.grouped .conversation { margin-left: 12px; }
+.dot {
+  display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--accent); margin: 0 2px 2px 0; vertical-align: middle;
+}
+/* 会話の印(ConversationList.tsx): 生成中は青の点滅、確認待ちは橙、ほかの会話を見ている間に終わったら青、エラーで終わったら赤(点滅しない) */
+.dot.generating { animation: blink 1.2s ease-in-out infinite; }
+.dot.waiting { background: #d97706; }
+.dot.error { background: var(--error); }
+@keyframes blink { 50% { opacity: .25; } }
+/* 一覧を畳んでいるときは、ハンバーガーの右下に出す。三本線と重なっても見分けられるよう、一覧の背景の色で縁取る */
+.menu-btn { position: relative; }
+.menu-btn .dot.badge {
+  position: absolute; right: 6px; bottom: 6px; margin: 0; width: 9px; height: 9px;
+  box-shadow: 0 0 0 2px var(--panel);
+}
+.conversation.editing { padding: 3px 4px; }
+.conversation .title-input {
+  flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 4px 6px; border-radius: 6px;
+  border: 1px solid var(--accent); background: var(--panel); color: var(--text);
+}
+.conversation.confirming { padding: 4px 6px; gap: 4px; background: var(--bg); }
+.conversation .confirm-text { flex: 1; color: var(--error); }
+.conversation.confirming button { padding: 3px 8px; }
+.conversation.confirming button:not(.danger) { border: 1px solid var(--border); }

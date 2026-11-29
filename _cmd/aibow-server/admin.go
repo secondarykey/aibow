@@ -59,154 +59,191 @@ type adminUser struct {
 
 // adminHandler は /_aibow/admin/ の下の口。initial は新しい人のプロファイル「既定」を作るときの値(コマンドと同じ)。
 func adminHandler(st *store.SQLite, initial aibow.AppSettings) http.Handler {
+	h := &adminHTTP{st: st, initial: initial}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /_aibow/admin/users", func(w http.ResponseWriter, r *http.Request) {
-		out, err := adminUsers(r.Context(), st)
-		if err != nil {
-			writeAdminError(w, http.StatusInternalServerError, err)
-			return
-		}
-		writeAdminJSON(w, out)
-	})
-	mux.HandleFunc("POST /_aibow/admin/users", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Name string `json:"name"`
-		}
-		if !readAdminJSON(w, r, &req) {
-			return
-		}
-		if err := checkName(req.Name); err != nil {
-			writeAdminError(w, http.StatusBadRequest, err)
-			return
-		}
-		l, err := createUser(r.Context(), st, initial, req.Name, by(r))
-		if err != nil {
-			writeAdminError(w, statusOf(err), err)
-			return
-		}
-		writeAdminJSON(w, map[string]any{"name": req.Name, "token": l.Token, "expiresAt": l.ExpiresAt})
-	})
-	mux.HandleFunc("POST /_aibow/admin/users/{name}/password", func(w http.ResponseWriter, r *http.Request) {
-		name := r.PathValue("name")
-		// 自分には使えない(使うと自分を締め出す。自分のパスワードは基本設定の「パスワードを変える」で変える。0022 の決定事項 6)
-		if me, _ := auth.UserFrom(r.Context()); me.Name == name {
-			writeAdminError(w, http.StatusBadRequest, errors.New("自分のパスワードは、設定の画面の「基本設定」の「パスワードを変える」で変えます"))
-			return
-		}
-		l, err := resetPassword(r.Context(), st, name, by(r))
-		if err != nil {
-			writeAdminError(w, statusOf(err), err)
-			return
-		}
-		writeAdminJSON(w, map[string]any{"name": name, "token": l.Token, "expiresAt": l.ExpiresAt})
-	})
-	mux.HandleFunc("POST /_aibow/admin/users/{name}/key", func(w http.ResponseWriter, r *http.Request) {
-		name := r.PathValue("name")
-		// 期限は本文で選ぶ。本文が無ければ既定の 90 日(以前の画面・呼び出しと同じに使えるように)
-		days := auth.DefaultKeyDays
-		if r.ContentLength != 0 {
-			var req struct {
-				Days *int `json:"days"`
-			}
-			if !readAdminJSON(w, r, &req) {
-				return
-			}
-			if req.Days != nil {
-				days = *req.Days
-			}
-		}
-		if _, err := auth.KeyExpires(time.Now(), days); err != nil {
-			writeAdminError(w, http.StatusBadRequest, err)
-			return
-		}
-		key, exp, err := renewKey(r.Context(), st, name, days, by(r))
-		if err != nil {
-			writeAdminError(w, statusOf(err), err)
-			return
-		}
-		out := map[string]any{"name": name, "key": key}
-		if !exp.IsZero() {
-			out["expiresAt"] = exp
-		}
-		writeAdminJSON(w, out)
-	})
-	mux.HandleFunc("DELETE /_aibow/admin/users/{name}/key", func(w http.ResponseWriter, r *http.Request) {
-		if err := removeKey(r.Context(), st, r.PathValue("name"), by(r)); err != nil {
-			writeAdminError(w, statusOf(err), err)
-			return
-		}
-		writeAdminJSON(w, struct{}{})
-	})
-	mux.HandleFunc("POST /_aibow/admin/users/{name}/disabled", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Disabled bool `json:"disabled"`
-		}
-		if !readAdminJSON(w, r, &req) {
-			return
-		}
-		me, _ := auth.UserFrom(r.Context())
-		err := setDisabled(r.Context(), st, r.PathValue("name"), req.Disabled, me.Name, by(r))
-		if err != nil {
-			writeAdminError(w, statusOf(err), err)
-			return
-		}
-		writeAdminJSON(w, struct{}{})
-	})
-	mux.HandleFunc("POST /_aibow/admin/users/{name}/display", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			DisplayName string `json:"display_name"`
-		}
-		if !readAdminJSON(w, r, &req) {
-			return
-		}
-		if _, err := auth.CheckDisplayName(req.DisplayName); err != nil {
-			writeAdminError(w, http.StatusBadRequest, err)
-			return
-		}
-		if err := setDisplayName(r.Context(), st, r.PathValue("name"), req.DisplayName, by(r)); err != nil {
-			writeAdminError(w, statusOf(err), err)
-			return
-		}
-		writeAdminJSON(w, struct{}{})
-	})
-	mux.HandleFunc("POST /_aibow/admin/users/{name}/email", func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Email string `json:"email"`
-		}
-		if !readAdminJSON(w, r, &req) {
-			return
-		}
-		if _, err := auth.CheckEmail(req.Email); err != nil {
-			writeAdminError(w, http.StatusBadRequest, err)
-			return
-		}
-		if err := setEmail(r.Context(), st, r.PathValue("name"), req.Email, by(r)); err != nil {
-			writeAdminError(w, statusOf(err), err)
-			return
-		}
-		writeAdminJSON(w, struct{}{})
-	})
-	mux.HandleFunc("DELETE /_aibow/admin/users/{name}", func(w http.ResponseWriter, r *http.Request) {
-		name := r.PathValue("name")
-		// 自分は消せない(画面から自分を消すと、そのまま管理者が使えなくなるため。消すならほかの管理者かコマンドで)
-		if me, _ := auth.UserFrom(r.Context()); me.Name == name {
-			writeAdminError(w, http.StatusBadRequest, errors.New("自分は削除できません"))
-			return
-		}
-		if u, err := st.UserByName(r.Context(), name); err == nil && u.ID == aibow.LocalUser {
-			writeAdminError(w, http.StatusBadRequest, errors.New(name+" はログインなしで使うときの利用者なので削除できません(ログインなしで使うときの会話の持ち主です)"))
-			return
-		}
-		if err := deleteUser(r.Context(), st, name, by(r)); err != nil {
-			writeAdminError(w, statusOf(err), err)
-			return
-		}
-		writeAdminJSON(w, struct{}{})
-	})
-	mux.HandleFunc("/_aibow/admin/", func(w http.ResponseWriter, r *http.Request) {
-		writeAdminError(w, http.StatusNotFound, errors.New("このパスはありません: "+r.Method+" "+r.URL.Path))
-	})
+	mux.HandleFunc("GET /_aibow/admin/users", h.users)
+	mux.HandleFunc("POST /_aibow/admin/users", h.addUser)
+	mux.HandleFunc("POST /_aibow/admin/users/{name}/password", h.resetLink)
+	mux.HandleFunc("POST /_aibow/admin/users/{name}/key", h.newKey)
+	mux.HandleFunc("DELETE /_aibow/admin/users/{name}/key", h.dropKey)
+	mux.HandleFunc("POST /_aibow/admin/users/{name}/disabled", h.disable)
+	mux.HandleFunc("POST /_aibow/admin/users/{name}/display", h.display)
+	mux.HandleFunc("POST /_aibow/admin/users/{name}/email", h.email)
+	mux.HandleFunc("DELETE /_aibow/admin/users/{name}", h.remove)
+	mux.HandleFunc("/_aibow/admin/", h.notFound)
 	return onlyAdmin(mux)
+}
+
+// adminHTTP は、/_aibow/admin/ の下の口が分け合う値。口ごとの中身はこのメソッドに書き、adminHandler には URL の表だけを置く(0070)。
+type adminHTTP struct {
+	st      *store.SQLite
+	initial aibow.AppSettings // 新しい人のプロファイル「既定」を作るときの値
+}
+
+// users は GET /_aibow/admin/users。
+func (h *adminHTTP) users(w http.ResponseWriter, r *http.Request) {
+	out, err := adminUsers(r.Context(), h.st)
+	if err != nil {
+		writeAdminError(w, http.StatusInternalServerError, err)
+		return
+	}
+	writeAdminJSON(w, out)
+}
+
+// addUser は POST /_aibow/admin/users。
+func (h *adminHTTP) addUser(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name string `json:"name"`
+	}
+	if !readAdminJSON(w, r, &req) {
+		return
+	}
+	if err := checkName(req.Name); err != nil {
+		writeAdminError(w, http.StatusBadRequest, err)
+		return
+	}
+	l, err := createUser(r.Context(), h.st, h.initial, req.Name, by(r))
+	if err != nil {
+		writeAdminError(w, statusOf(err), err)
+		return
+	}
+	writeAdminJSON(w, map[string]any{"name": req.Name, "token": l.Token, "expiresAt": l.ExpiresAt})
+}
+
+// resetLink は POST /_aibow/admin/users/{name}/password。
+func (h *adminHTTP) resetLink(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	// 自分には使えない(使うと自分を締め出す。自分のパスワードは基本設定の「パスワードを変える」で変える。0022 の決定事項 6)
+	if me, _ := auth.UserFrom(r.Context()); me.Name == name {
+		writeAdminError(w, http.StatusBadRequest, errors.New("自分のパスワードは、設定の画面の「基本設定」の「パスワードを変える」で変えます"))
+		return
+	}
+	l, err := resetPassword(r.Context(), h.st, name, by(r))
+	if err != nil {
+		writeAdminError(w, statusOf(err), err)
+		return
+	}
+	writeAdminJSON(w, map[string]any{"name": name, "token": l.Token, "expiresAt": l.ExpiresAt})
+}
+
+// newKey は POST /_aibow/admin/users/{name}/key。
+func (h *adminHTTP) newKey(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	// 期限は本文で選ぶ。本文が無ければ既定の 90 日(以前の画面・呼び出しと同じに使えるように)
+	days := auth.DefaultKeyDays
+	if r.ContentLength != 0 {
+		var req struct {
+			Days *int `json:"days"`
+		}
+		if !readAdminJSON(w, r, &req) {
+			return
+		}
+		if req.Days != nil {
+			days = *req.Days
+		}
+	}
+	if _, err := auth.KeyExpires(time.Now(), days); err != nil {
+		writeAdminError(w, http.StatusBadRequest, err)
+		return
+	}
+	key, exp, err := renewKey(r.Context(), h.st, name, days, by(r))
+	if err != nil {
+		writeAdminError(w, statusOf(err), err)
+		return
+	}
+	out := map[string]any{"name": name, "key": key}
+	if !exp.IsZero() {
+		out["expiresAt"] = exp
+	}
+	writeAdminJSON(w, out)
+}
+
+// dropKey は DELETE /_aibow/admin/users/{name}/key。
+func (h *adminHTTP) dropKey(w http.ResponseWriter, r *http.Request) {
+	if err := removeKey(r.Context(), h.st, r.PathValue("name"), by(r)); err != nil {
+		writeAdminError(w, statusOf(err), err)
+		return
+	}
+	writeAdminJSON(w, struct{}{})
+}
+
+// disable は POST /_aibow/admin/users/{name}/disabled。
+func (h *adminHTTP) disable(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Disabled bool `json:"disabled"`
+	}
+	if !readAdminJSON(w, r, &req) {
+		return
+	}
+	me, _ := auth.UserFrom(r.Context())
+	err := setDisabled(r.Context(), h.st, r.PathValue("name"), req.Disabled, me.Name, by(r))
+	if err != nil {
+		writeAdminError(w, statusOf(err), err)
+		return
+	}
+	writeAdminJSON(w, struct{}{})
+}
+
+// display は POST /_aibow/admin/users/{name}/display。
+func (h *adminHTTP) display(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		DisplayName string `json:"display_name"`
+	}
+	if !readAdminJSON(w, r, &req) {
+		return
+	}
+	if _, err := auth.CheckDisplayName(req.DisplayName); err != nil {
+		writeAdminError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := setDisplayName(r.Context(), h.st, r.PathValue("name"), req.DisplayName, by(r)); err != nil {
+		writeAdminError(w, statusOf(err), err)
+		return
+	}
+	writeAdminJSON(w, struct{}{})
+}
+
+// email は POST /_aibow/admin/users/{name}/email。
+func (h *adminHTTP) email(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Email string `json:"email"`
+	}
+	if !readAdminJSON(w, r, &req) {
+		return
+	}
+	if _, err := auth.CheckEmail(req.Email); err != nil {
+		writeAdminError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := setEmail(r.Context(), h.st, r.PathValue("name"), req.Email, by(r)); err != nil {
+		writeAdminError(w, statusOf(err), err)
+		return
+	}
+	writeAdminJSON(w, struct{}{})
+}
+
+// remove は DELETE /_aibow/admin/users/{name}。
+func (h *adminHTTP) remove(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	// 自分は消せない(画面から自分を消すと、そのまま管理者が使えなくなるため。消すならほかの管理者かコマンドで)
+	if me, _ := auth.UserFrom(r.Context()); me.Name == name {
+		writeAdminError(w, http.StatusBadRequest, errors.New("自分は削除できません"))
+		return
+	}
+	if u, err := h.st.UserByName(r.Context(), name); err == nil && u.ID == aibow.LocalUser {
+		writeAdminError(w, http.StatusBadRequest, errors.New(name+" はログインなしで使うときの利用者なので削除できません(ログインなしで使うときの会話の持ち主です)"))
+		return
+	}
+	if err := deleteUser(r.Context(), h.st, name, by(r)); err != nil {
+		writeAdminError(w, statusOf(err), err)
+		return
+	}
+	writeAdminJSON(w, struct{}{})
+}
+
+// notFound は /_aibow/admin/。
+func (h *adminHTTP) notFound(w http.ResponseWriter, r *http.Request) {
+	writeAdminError(w, http.StatusNotFound, errors.New("このパスはありません: "+r.Method+" "+r.URL.Path))
 }
 
 // adminUsers は利用者の一覧(作った順。並べ替えと絞り込みは画面がする。0031 の決定事項 13・14)。

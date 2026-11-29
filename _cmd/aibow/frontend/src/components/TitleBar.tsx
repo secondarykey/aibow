@@ -2,7 +2,7 @@
 //
 // Frameless(main.go)にすると OS のタイトルバーが無くなるので、ウィンドウを動かす場所と
 // 最小化・最大化・閉じるのボタンを自分で用意する。
-// ドラッグできる場所は CSS の --wails-draggable: drag で決める(style.css の .titlebar)。
+// ドラッグできる場所は CSS の --wails-draggable: drag で決める(styles/base.css の .titlebar)。
 // @wailsio/runtime がページ全体の mousedown を見ていて、drag の要素で押して動かすと
 // Go に「ウィンドウを動かして」と頼む。ボタンには no-drag を付けて、押せるようにする。
 // 会話の一覧の上(ハンバーガーの横)もドラッグできる(ConversationList.tsx)。
