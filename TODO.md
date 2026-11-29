@@ -61,7 +61,6 @@ aibow に残っている課題の一覧(入口)。ルールと全体の構成は
 | | 課題 | 資料 |
 |---|---|---|
 | ⬜ | ログの続き(パッケージごとのレベル・llama.cpp のログ・MCP のサーバーのエラー出力など) | [0008-log.md](_docs/features/0008-log.md) の「やり残し」 |
-| 🔧 | 大きくて編集しにくいソースを分ける(App.tsx・useChat の送信・auth の口・style.css。動きは変えない) | [0070-split-large-sources.md](_docs/features/0070-split-large-sources.md) |
 | ⬜ | 高速化の残り(起動の読み込み・prompt の全文・ファイルの中身・サーバーモードで画像を送らずに数える) | [検討メモ](_docs/backlog.md#高速化の残り) |
 
 ## 確かめていないこと(作ったもの)
@@ -81,3 +80,4 @@ C(0040)と I(0028)は OK / NG を決めずに**確認済み扱い**にした(再
 | ⬜ | MCP のサーバーの説明:説明を渡す本物のサーバーを会話で選ぶと、会話の設定の画面の「モデルに渡した文字列」のいちばん後ろに「# MCP server instructions」が入り、モデルが説明どおりにツールを使う | [0066-mcp-instructions.md](_docs/features/0066-mcp-instructions.md) |
 | ⬜ | アプリからサーバーのワークスペースを使う(古い版との組み合わせ):新しいアプリを古い aibow-server につなぐと手元のワークスペースのまま知らせが出る(文がこれでよいか見る)・新しい aibow-server に戻すと会話に保存した手元のワークスペースは使われない・古いアプリは何も変わらない(手順書の 2〜4) | [0067-server-workspaces-from-app.md](_docs/features/0067-server-workspaces-from-app.md) の完了の条件 5・未決事項 3 |
 | ⬜ | 高速化(1)の描き直し:React の開発者ツール(「描き直しを光らせる」)で、生成中に過去の吹き出しとコードブロックが光らない(生成中の返事だけが光る) | [0068-speed-1.md](_docs/features/0068-speed-1.md) の完了の条件 2 |
+| ⬜ | 大きなソースを分けた(0070):いつもの使い方で画面を触って、前と変わりが無い(見た目・送信・設定の画面の開け閉め・一覧) | [0070-split-large-sources.md](_docs/features/0070-split-large-sources.md) の完了の条件 6 |

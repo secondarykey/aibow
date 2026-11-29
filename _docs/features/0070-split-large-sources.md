@@ -1,6 +1,6 @@
 # 0070: 大きくて編集しにくいソースを分ける
 
-- 状態: 🔧 作業中
+- 状態: ✅ 完了(2026-11-30。完了の条件 6 のユーザーの確認は TODO.md の「確かめていないこと」)
 - ロードマップ: ロードマップの外(仕組みの整理。0.11.0 を出したあとの見直し)
 - 決めた日: 2026-11-29(Chat が main の `648b529`(0.11.0)で行数と関数の長さを測り、`App.tsx`・`useChat.ts`・`auth/http.go`・`_cmd/aibow-server/admin.go`・`style.css` を読んで案を書いた。
   ユーザーが「4か所をまとめて1つの仕様にする」を選んだ)
@@ -127,6 +127,18 @@
   `show`・`liveProcess`・`reopen`・`done`・`showError` と、5 行を超える case の `onDone`・`onCompact`・`onReply`・`onConfirm`・`onToolResult`・`onThinking`・`onContent` を置いた。
   `Live`・`ErrorNote`・`secSince`・`elideText` も、イベントの処理が使うので一緒に移した。
   `RunState` には `l.userItemId` とは別に、run の引数の `userItemId` を持たせた(`showError` が「作り直す」を出すかに使うのは引数のほう。`l.userItemId` は会話を開き直すと null になる)
+- A(決定事項 6〜8):フックは `src/app/`(App のためだけの部分。`useChat`・`useModels` のような Go とのやり取りは今までどおり `src/` 直下)、`ChatInput` は `src/components/`。境目は次のようにした:
+  - `useScreenErrors`:目安どおり(`addRecordError` も)
+  - `useListPanel`:目安に足して、F2 で名前を変える(`renamingId`・`endRename`)と一覧の幅(`useListWidth`)・ハンバーガーの `onToggleOpen` も入れた(F2 は一覧を開くため)
+  - `useSharedConversations`:`reading` はこちらに置いた(複製の `copyReading` が使い、`useViews` は `setReading` と `reloadShared` を受け取る。逆にすると2つのフックが互いの値を要る)
+  - `useViews`:目安どおりに、worktree の差分の画面(`diffOpen`)と、会話が無くなったら会話の設定を閉じる・別の会話で差分を閉じる、を足した。
+    `useViews` の切り替えは一覧の `closeOverlay` を呼び、一覧は `useViews` の `offChat` で出方が変わるので、App は `useViews` を先に呼び、`closeOverlay` には「押したときに一覧から読む」関数を渡した(押せるのは描画のあとなので、一覧はもうある)
+  - `useStartup`:目安に足して、読み直し(モデルが変わった・返事を書き終えた・ウィンドウに戻った・知らせをつなぎ直した)と、最後に開いていた会話を覚える、を入れた(どれも「起動したときに覚え始める印 `restored`」か「いつ読み直すか」の話)
+  - `useConversationNotices`:目安どおり
+  - 目安に無い `useToolContext` を足した:MCP のサーバー・ワークスペースと、`serverWorkspace`・`browserOnlyWorkspace`・`workDir`・`convServers` の計算。
+    決定事項 7 では `ChatInput` に動かしてよいとしたが、会話の設定の画面も同じ値を使うので、App が1回計算して両方に渡す形にした
+  - `ChatInput` には、入力欄の組み立てと、そこでだけ使う `canSend`・`blockedReason`・`lock` を動かした
+- 順番:作業の順番 5 の目安(`useScreenErrors` → `useListPanel` → `useViews` → `useSharedConversations` …)のうち、`useSharedConversations` を `useViews` の前にした(`useViews` が `reading` と `reloadShared` を使うため)
 
 ## 経過
 
@@ -138,3 +150,17 @@
   got と want の表示は同じで、`reflect.DeepEqual` が違うと言う(空の map・スライスと nil の違いらしい。0065 で `Workspaces` を足したあたりから)。
   `go test ./...` は `_cmd` を含まないので、AGENTS.md の確認方法では見つからない。別の課題にするかをユーザーに聞く
 - 2026-11-30 B:`run`(約 225 行)を約 60 行にした(始める → `rs` を組む → 呼ぶ → 待つ → 片付ける)。useCallback の依存と、`listener.current` を差し替える時機(呼ぶ前・終わったら null)は同じ。`tsc` は通る。画面での確認は A のあとにまとめて行う
+- 2026-11-30 A:`App.tsx` を 923 行から 441 行にした(`App` は 376 行。useState・useEffect は 6 個。前は 17 個と 22 個)。1つのフックずつ出し、出すたびに `tsc` を通してコミットした。
+  フックの中の useEffect の順は、フックを呼ぶ順で少し変わった(起動したときの MCP のサーバー・ワークスペースの読み込みが、共有の会話の一覧より後になった、など)。どれも互いに待たない読み込みなので、動きは変わらない
+- 2026-11-30 確認(完了の条件 1〜5・7):
+  - `gofmt -l .` は何も出ない・`go vet` と `go test ./...`・`(cd _cmd/aibow && go test .)` は通る・`wails3 build` は通る(バインディングは変わらない)。`go test ./_cmd/aibow-server` は上の `TestResolveOrder` だけが、分ける前と同じく落ちる
+  - CSS:`wails3 build` が書いた CSS は、分ける前の `vite build` とバイトまで同じ
+  - アプリ(一時フォルダの DB・設定で、CDP を付けた一時ビルド。幅 720px の狭いウィンドウ):新しい会話の画面でワークスペースを選んで送る → 書き換えるツールの確認のカード(差分・確認待ち・一覧の印)→ 実行 → 返事がファイルを書いた。
+    作り直す → 確認待ちの間に止める(ツールは「停止されたため実行していません」)。今すぐ要約(要約するものが無いのでトーストのお知らせ)。会話の設定の画面を開き、変えて「会話に戻る」で保存していない変更の知らせが出る →「保存しない」で戻る。
+    設定の画面の開け閉め。狭いウィンドウで一覧を開くと重ねて出る → Esc で閉じる。F2 で一覧が開いて名前の欄になる → Esc で閉じる
+  - ブラウザ(一時フォルダの aibow-server。ポート 9300):招待のリンクの API でパスワードを決める・`/_aibow/auth/me`・知らない URL の 404 が分ける前と同じ形で返る。
+    bob でログイン → 送る(初めは作業領域を小さく設定していて断られ、文が入力欄に戻った。設定を直して送れた)→ 会話の設定で全員に共有 → ログアウト →
+    管理者でログイン → 共有の会話を読む →「複製して続ける」(トーストと(複製)の会話)→ 管理の画面を開け閉め(開いている間は一覧が細い列・盾が注意の色、閉じると戻る)→ ログアウト
+  - 管理の画面はアプリモードのアプリには出ない(管理者がいない)ので、ブラウザでだけ確かめた
+- 行数の前と後:`App.tsx` 923 → 441(+ `app/` の7つで 624)・`useChat.ts` 491 → 293(+ `chatEvents.ts` 281。`run` は約 225 行 → 59 行)・
+  `auth/http.go` 458 → 495(`Handler` 279 行 → 16 行)・`admin.go` 314 → 351(`adminHandler` 150 行 → 15 行)・`style.css` 1,231 → 7つで 1,253(各ファイルの頭のコメントの分)
