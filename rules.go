@@ -226,13 +226,28 @@ func (cs *Conversations) load(ctx context.Context, id uuid.UUID) (Conversation, 
 	if err != nil {
 		return c, ms, err
 	}
+	c, err = cs.forUseOf(ctx, c)
+	return c, ms, err
+}
+
+// loadOnly は load の、会話の行だけを読む版(発言・ファイルは読まない。0068)。設定は load と同じく使うときの設定にする。
+func (cs *Conversations) loadOnly(ctx context.Context, id uuid.UUID) (Conversation, error) {
+	c, err := cs.store.ConversationOnly(ctx, id)
+	if err != nil {
+		return c, err
+	}
+	return cs.forUseOf(ctx, c)
+}
+
+// forUseOf は、保存してある会話の設定を、使うときの設定(プロファイルの決まりを当てたもの)にする。
+func (cs *Conversations) forUseOf(ctx context.Context, c Conversation) (Conversation, error) {
 	p, err := cs.profileFor(ctx, c.ProfileID)
 	if err != nil {
-		return c, ms, err
+		return c, err
 	}
 	c.Settings = cs.forUse(withProfile(c.Settings.normalized(), p))
 	c.Settings.conv = c.ID
-	return c, ms, nil
+	return c, nil
 }
 
 // forUse は、使うときの設定の仕上げ。作業フォルダを使わない形(IgnoreWorkDir)なら、ワークスペースを空にする。

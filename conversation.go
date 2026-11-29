@@ -401,6 +401,12 @@ func (cs *Conversations) Get(ctx context.Context, id uuid.UUID) (Conversation, [
 	return cs.load(ctx, id)
 }
 
+// GetOnly は Get の、会話だけを返す版(発言とファイルは読まない。0068)。
+// 会話の設定や名前だけを使うところ(持ち主の確かめ・ログに書く名前など)で使う。発言が多い会話や画像の付いた会話でも軽い。
+func (cs *Conversations) GetOnly(ctx context.Context, id uuid.UUID) (Conversation, error) {
+	return cs.loadOnly(ctx, id)
+}
+
 // Create は新しい会話を作る。settings が nil なら「新しい会話の既定の設定」をコピーする。
 // 画面は、新しい会話の画面で既定の写しを変えてから、最初の送信のときに settings を渡して作る。
 // どちらにしてもコピーなので、会話の中で設定を変えても既定やほかの会話には効かない。
@@ -528,7 +534,7 @@ func (cs *Conversations) Rename(ctx context.Context, id uuid.UUID, title string)
 	if title == "" {
 		return errors.New("タイトルを空にはできません")
 	}
-	c, _, err := cs.store.Conversation(ctx, id)
+	c, err := cs.store.ConversationOnly(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -540,7 +546,7 @@ func (cs *Conversations) Rename(ctx context.Context, id uuid.UUID, title string)
 // プロファイルの決まりで変えられないもの(固定した項目・使えないツール)を変えていたら、保存せずに理由のエラーを返す(checkRules)。
 // 固定した項目は、会話に保存してある値のまま残す(使うときだけプロファイルの値。keepStored)。
 func (cs *Conversations) UpdateSettings(ctx context.Context, id uuid.UUID, s ConversationSettings) error {
-	c, _, err := cs.store.Conversation(ctx, id)
+	c, err := cs.store.ConversationOnly(ctx, id)
 	if err != nil {
 		return err
 	}

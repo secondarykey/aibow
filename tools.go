@@ -211,7 +211,7 @@ func (cs *Conversations) profileOfConversation(ctx context.Context, id uuid.UUID
 		}
 		return &d, nil
 	}
-	c, _, err := cs.store.Conversation(ctx, id)
+	c, err := cs.store.ConversationOnly(ctx, id)
 	if err != nil {
 		return nil, err
 	}

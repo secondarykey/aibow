@@ -58,7 +58,7 @@ func (s *Service) UserConversations(ctx context.Context, name string) ([]aibow.C
 
 // conversationTitle は、ログに書く会話の名前(ID だけでは何の会話か分からないため。0053 の決定事項 24)。読めなければ空。
 func (s *Service) conversationTitle(ctx context.Context, id uuid.UUID) string {
-	c, _, err := s.convs.Get(ctx, id)
+	c, err := s.convs.GetOnly(ctx, id)
 	if err != nil {
 		return ""
 	}

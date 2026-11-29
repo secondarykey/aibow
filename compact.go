@@ -117,6 +117,12 @@ func (cs *Conversations) Usage(ctx context.Context, id uuid.UUID) (Usage, error)
 	return cs.usage(ctx, conv, forModel(history))
 }
 
+// UsageOf は、もう読んだ会話と発言(Get で読んだもの)からメーターを出す。
+// 会話を開くとき、画面に返す発言をそのまま使い、保存先から読み直さないため(0068)。
+func (cs *Conversations) UsageOf(ctx context.Context, conv Conversation, history []StoredMessage) (Usage, error) {
+	return cs.usage(ctx, conv, forModel(history))
+}
+
 func (cs *Conversations) usage(ctx context.Context, conv Conversation, history []StoredMessage) (Usage, error) {
 	p, err := cs.plan(ctx, conv, history)
 	if err != nil {

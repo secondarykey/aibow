@@ -600,7 +600,7 @@ func (cs *Conversations) DefaultsOf(ctx context.Context, id uuid.UUID) (Conversa
 // SaveToProfile は、会話 conv の今の設定(使うときの設定)の値で、プロファイル profileID の値を上書きする(決まりは変えない)。
 // 会話の設定の画面の「プロファイルに保存」。使うツールのグループも写す(グループはプロファイルの値なので)。モデルも写す。
 func (cs *Conversations) SaveToProfile(ctx context.Context, conv, profileID uuid.UUID) error {
-	c, _, err := cs.load(ctx, conv)
+	c, err := cs.loadOnly(ctx, conv)
 	if err != nil {
 		return err
 	}
@@ -712,7 +712,7 @@ func (cs *Conversations) SetProfileShare(ctx context.Context, id uuid.UUID, shar
 // SaveAsProfile は、会話 conv の今の設定の値で、新しいプロファイル name を作る(決まりは無し)。
 // 会話は元のプロファイルから作ったもののまま(どのプロファイルから作ったかは変えない)。
 func (cs *Conversations) SaveAsProfile(ctx context.Context, conv uuid.UUID, name string) (Profile, error) {
-	c, _, err := cs.load(ctx, conv)
+	c, err := cs.loadOnly(ctx, conv)
 	if err != nil {
 		return Profile{}, err
 	}

@@ -132,7 +132,7 @@ func (cs *Conversations) WorktreeStateOf(ctx context.Context, id uuid.UUID, set 
 	// 名前は保存してある値を読む(最初の送信で作ったものは、画面が持っている設定にはまだ入っていないため)
 	name := set.WorktreeName
 	if id != (uuid.UUID{}) {
-		if c, _, err := cs.store.Conversation(ctx, id); err == nil {
+		if c, err := cs.store.ConversationOnly(ctx, id); err == nil {
 			name = c.Settings.WorktreeName
 		}
 	}
@@ -275,7 +275,7 @@ func shortWorktreeID(ctx context.Context, repo string, conv uuid.UUID, name stri
 // storedWorktreeName は、会話の保存してある worktree の名前(読めなければ、設定にある値)。
 // runTool の設定は送信の始めに読んだものなので、最初の送信で作った名前が入っていないことがある
 func (cs *Conversations) storedWorktreeName(ctx context.Context, set ConversationSettings) string {
-	if c, _, err := cs.store.Conversation(ctx, set.conv); err == nil {
+	if c, err := cs.store.ConversationOnly(ctx, set.conv); err == nil {
 		return c.Settings.WorktreeName
 	}
 	return set.WorktreeName
@@ -297,7 +297,7 @@ func (cs *Conversations) keepWorktree(id uuid.UUID, stored ConversationSettings,
 
 // worktreeFor は、会話 id の worktree(作っていなければエラー)。
 func (cs *Conversations) worktreeFor(ctx context.Context, id uuid.UUID) (config.WorkspaceWorktree, error) {
-	if _, _, err := cs.store.Conversation(ctx, id); err != nil {
+	if _, err := cs.store.ConversationOnly(ctx, id); err != nil {
 		return config.WorkspaceWorktree{}, err // ほかの人の会話は扱わない(保存先で確かめる)
 	}
 	wt, _, ok := cs.workspaces.Worktree(id.String())
@@ -375,7 +375,7 @@ func (cs *Conversations) DiscardWorktree(ctx context.Context, id uuid.UUID) erro
 		return fmt.Errorf("worktree は削除しましたが、結び付けを削除できません: %w", err)
 	}
 	log.Noticef("会話 %s の worktree を破棄しました: %s(ブランチ %s)", id, wt.Path, wt.Branch)
-	c, _, err := cs.store.Conversation(ctx, id)
+	c, err := cs.store.ConversationOnly(ctx, id)
 	if err != nil {
 		return err
 	}

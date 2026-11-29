@@ -10,16 +10,22 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"sync/atomic"
 	"time"
 	"uuid"
 
 	"github.com/secondarykey/aibow"
 	apiclient "github.com/secondarykey/aibow/api/client"
+	"github.com/secondarykey/aibow/log"
 )
 
 // Client は aibow.Store と aibow.ConversationLocks の HTTP 版。
 type Client struct {
 	c *apiclient.Client
+	// noConversationOnly は、つないだ aibow-server が ConversationOnly を知らなかった(古い版)か(0068)。
+	// 一度断られたら、そのあとは聞かずに Conversation で読む(毎回断られる往復をしない)
+	noConversationOnly atomic.Bool
 }
 
 var _ Backend = (*Client)(nil)
@@ -64,6 +70,30 @@ func (c *Client) ListConversations(ctx context.Context) (out []aibow.Conversatio
 func (c *Client) Conversation(ctx context.Context, id uuid.UUID) (conv aibow.Conversation, ms []aibow.StoredMessage, err error) {
 	err = c.call(ctx, "Conversation", []any{id}, &conv, &ms)
 	return conv, ms, err
+}
+
+// ConversationOnly は会話の行だけを読む(0068)。
+// この呼び出しを知らない古い aibow-server なら、今までどおり Conversation で読んで発言を捨てる(エラーにしない)。
+// 版の番号では見分けない(どの版から入ったかを、アプリに書いておく決まりが無いため。断られたら戻す)
+func (c *Client) ConversationOnly(ctx context.Context, id uuid.UUID) (aibow.Conversation, error) {
+	if !c.noConversationOnly.Load() {
+		var conv aibow.Conversation
+		err := c.call(ctx, "ConversationOnly", []any{id}, &conv)
+		if !unknownMethod(err) {
+			return conv, err
+		}
+		c.noConversationOnly.Store(true)
+		log.Infof("aibow-server が古い版なので、会話の名前や設定を読むときも発言ごと読みます(aibow-server を新しくすると軽くなります)")
+	}
+	conv, _, err := c.Conversation(ctx, id)
+	return conv, err
+}
+
+// unknownMethod は、aibow-server が保存の呼び出しの名前を知らなかった(古い版。404 で code が無い)か。
+// 会話が無いときの 404 は code(not_found など)が付くので、call が手元のエラー(aibow.ErrNotFound)に戻していて、ここには当たらない
+func unknownMethod(err error) bool {
+	var ae *apiclient.APIError
+	return errors.As(err, &ae) && ae.Status == http.StatusNotFound && ae.Code == ""
 }
 
 func (c *Client) CreateConversation(ctx context.Context, conv aibow.Conversation) error {

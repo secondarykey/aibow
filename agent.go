@@ -221,7 +221,7 @@ func (cs *Conversations) runTurn(ctx context.Context, conv Conversation, history
 // ツールの扱いは、呼ぶたびに会話の設定を読み直して決める。送信の途中(ループの中)で会話の上書きが変わっても
 // (確認のカードの「この会話では今後聞かない」など。0010)、次の呼び出しから効くように。
 func (cs *Conversations) runTool(ctx context.Context, conv Conversation, c format.ToolCall, emit func(ChatEvent)) StoredMessage {
-	if fresh, _, err := cs.load(ctx, conv.ID); err == nil {
+	if fresh, err := cs.loadOnly(ctx, conv.ID); err == nil {
 		conv.Settings = fresh.Settings
 	}
 	t, args, err := cs.lookupTool(conv.Settings, c)
@@ -339,7 +339,7 @@ func rememberNote(conf *Confirmation) string {
 func (cs *Conversations) askFor(sendCtx context.Context, conv Conversation, c format.ToolCall, t tool.Tool, args tool.Args, emit func(ChatEvent), asked **Confirmation, waited *time.Duration) tool.Ask {
 	return func(ctx context.Context, pv tool.Preview) (tool.Answer, error) {
 		set := conv.Settings
-		if fresh, _, err := cs.load(sendCtx, conv.ID); err == nil {
+		if fresh, err := cs.loadOnly(sendCtx, conv.ID); err == nil {
 			set = fresh.Settings
 		}
 		if cs.toolPolicy(set, t) == config.ToolAllow {
@@ -479,7 +479,7 @@ func (cs *Conversations) confirm(ctx context.Context, conv uuid.UUID, c format.T
 // つなぎ直したときにこれで取り直し、カードを出し直す(0024 の決定事項 15)。
 // ほかの人の会話の確認は見せない(会話が ctx の利用者のものかを、保存先で確かめる)。
 func (cs *Conversations) Pending(ctx context.Context, conv uuid.UUID) (*ConfirmRequest, error) {
-	if _, _, err := cs.store.Conversation(ctx, conv); err != nil {
+	if _, err := cs.store.ConversationOnly(ctx, conv); err != nil {
 		return nil, err
 	}
 	cs.turnMu.Lock()
@@ -561,7 +561,7 @@ func (cs *Conversations) SetToolPolicy(ctx context.Context, id uuid.UUID, name s
 	if policy != "" && !policy.ValidInConversation() {
 		return fmt.Errorf("ツール %s の扱い %q は知らない値です", name, policy)
 	}
-	c, _, err := cs.store.Conversation(ctx, id)
+	c, err := cs.store.ConversationOnly(ctx, id)
 	if err != nil {
 		return err
 	}
