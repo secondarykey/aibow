@@ -51,6 +51,7 @@ import { showName } from "./directory";
 import type { ServerInfo } from "../bindings/github.com/secondarykey/aibow/mcp/client";
 import type { ConversationRef, SharedRead } from "../bindings/github.com/secondarykey/aibow";
 import { useUnsaved } from "./unsaved";
+import { useScreenErrors } from "./app/useScreenErrors";
 import { ImeFocusRelay } from "./imeFocus";
 import { errorMessage, operationEvents } from "./errors";
 import { setTheme } from "./theme";
@@ -80,15 +81,6 @@ export default function App() {
   // 会話の設定の画面を開いているか。開いている会話の設定を出す
   const [convSettingsOpen, setConvSettingsOpen] = useState(false);
   const [diffOpen, setDiffOpen] = useState(false); // worktree の差分の画面(0039)
-  // 設定・管理・会話の設定の画面のエラー(「直前の操作の結果」。0043)。会話の表示(transcript)とは別に持つ。
-  // 以前は会話の表示に足し、画面には「開いてから出た分」だけを出していたので、画面を閉じると、それまでの失敗が全部
-  // 新しい会話の画面に並んだ(A1 の「確かめる」3回・A3 のログイン3回が、「+ 新規」を押しても残っていた。2026-11-20、ユーザーの指摘)。
-  // 会話の表示のエラーは「どこで何が起きたか」の記録、この画面のエラーは次の操作で役目を終える状態なので、置き場所を分ける
-  const [screenErrors, setScreenErrors] = useState<{ id: number; text: string }[]>([]);
-  const screenErrorId = useRef(0);
-  const clearScreenErrors = useCallback(() => setScreenErrors(e => (e.length === 0 ? e : [])), []);
-  // 今その画面を開いているか(描画のたびに下で更新する)。開いている間に出たエラーは、その画面に出す
-  const inOpScope = useRef(false);
   // 入力欄に打っている文。設定の画面を開くと入力欄は消えるので、戻ったときに続きを打てるようにここで持つ
   const [text, setText] = useState("");
   const narrow = useMediaQuery(NARROW_QUERY);
@@ -135,33 +127,8 @@ export default function App() {
   // 画面を離れる操作(会話を選ぶ・「+ 新規」・設定や管理の画面を開け閉めする)は、保存していない変更があれば先に知らせる(0053 の決定事項 16)
   const { guard } = useUnsaved();
   const models = useModels(toasts, transcript, setBusy);
-  // 起動に失敗したあと(lib が無いなど)は、Go のメソッドがどれも同じ理由で断る。タブを移る・ウィンドウに戻るたびに
-  // 同じエラーが積み上がって設定の画面のタブが下に押し出されるので、その理由を含むエラーは出さない(理由は useModels が「起動できません」で1回だけ出す)
-  const { startupError, noteServerDown } = models;
-  const addTranscriptError = transcript.addError;
-  const startupFailure = useCallback((text: string) => startupError !== "" && text.includes(startupError), [startupError]);
-  // 会話の表示に出すエラー(会話の中で起きたことの記録。0043 の決定事項 5)。
-  // retry(横に「再生成」を出してよいか。0048 の D8)も渡す(以前は落としていて、「再生成」が出なかった。2026-11-21)。
-  // aibow-server につながらないことをもう伝えた理由のエラーは出さない(つながらない間に会話を選ぶたびに、同じ「aibow-server につながりません」が
-  // 積み重なっていた。記録は消さないので、重ねて出さない。つながらないことは、最初の1回と左下のサーバーのアイコンで分かる。0057 の決定事項 11)
-  const addRecordError = useCallback((text: string, caution?: boolean, retry?: boolean) => {
-    if (startupFailure(text) || !noteServerDown(text)) return;
-    addTranscriptError(text, caution, retry);
-  }, [addTranscriptError, startupFailure, noteServerDown]);
-  // 画面の操作のエラー。設定・管理・会話の設定の画面を開いていればその画面に、そうでなければ会話の表示に出す。
-  // 設定などの画面のエラーは次の操作で消える(0043)ので、つながらないエラーも操作のたびに出す(押しても何も起きないように見えないように)。
-  // 印だけは立てる(同じ理由で会話の表示とカードに重ねないため)
-  const addError = useCallback((text: string, caution?: boolean) => {
-    if (startupFailure(text)) return;
-    if (inOpScope.current) {
-      noteServerDown(text);
-      const id = ++screenErrorId.current;
-      setScreenErrors(e => [...e, { id, text }]);
-      return;
-    }
-    if (!noteServerDown(text)) return;
-    addTranscriptError(text, caution);
-  }, [addTranscriptError, startupFailure, noteServerDown]);
+  // 画面のエラー(設定などの画面に出すか、会話の表示に出すか。app/useScreenErrors.ts)
+  const { screenErrors, clearScreenErrors, inOpScope, addRecordError, addError } = useScreenErrors(transcript.addError, models);
   const convs = useConversations(addError);
   // 送信・生成のエラーは、設定の画面を開いている間に届いても会話の表示に残す(記録なので、次の操作で消さない)
   const chat = useChat({ ...transcript, addError: addRecordError }, setBusy, convs, toasts, models.reload);
