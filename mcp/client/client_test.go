@@ -538,6 +538,7 @@ func TestStartInParallel(t *testing.T) {
 	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "b-broken") {
 		t.Errorf("起動できないサーバーのエラー: %v", errs)
 	}
+	t.Logf("4 つのサーバー(1 つ %v)の起動にかかった時間: %v", slow, took)
 	if took >= 3*slow {
 		t.Errorf("起動に %v かかった(同時なら %v ほど。1つずつだと %v)", took, slow, 4*slow)
 	}
