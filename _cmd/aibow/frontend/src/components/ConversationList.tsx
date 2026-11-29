@@ -31,6 +31,7 @@
 // 一覧の一番下の「非アクティブ(n)」の折りたたみに入る(最初は閉じている。開け閉めは PC ごとに覚える)。中の行は「アクティブに戻す」(目)。
 // 印は付けた人の一覧にだけ効く(共有された会話に付けても、持ち主やほかの相手の一覧は変わらない)。開いた会話が非アクティブなら折りたたみを開き、
 // 検索が非アクティブの会話に当たったときも開いて出す
+import { memoLatest } from "../memoLatest";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChatService, isBrowser, me } from "../backend";
 import { canLogout, signedIn, signOut } from "./AccountSettings";
@@ -81,7 +82,10 @@ interface Props {
   serverError: string; // aibow-server につながらない理由(つながっていれば空)
 }
 
-export function ConversationList({
+// 生成中は返事が届くたびに App が描き直されるが、一覧の中身は変わらないので、memo にして描き直さない(0068。memoLatest.tsx)
+export const ConversationList = memoLatest(ConversationListView);
+
+function ConversationListView({
   list, currentId, generatingId, waitingId, ended, disabled, onOpen, onNew, onDelete, onRename, renamingId, onStartRename, onEndRename,
   settingsOpen, onToggleSettings, onOpenAccount, adminOpen, canAdmin, onToggleAdmin, open, showCurrent, onToggleOpen, width, shared, readingId, onOpenShared,
   onSetInactive, workspaces, currentWorkspace, onNewIn, server, serverError,

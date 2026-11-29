@@ -611,9 +611,14 @@ func (cs *Conversations) generateSummary(ctx context.Context, id uuid.UUID, msgs
 	defer cs.setStopSummary(ctx, id, nil)
 
 	emit(ChatEvent{ConversationID: id, Type: "summarizing"})
-	out, st, err := cs.gen.Generate(sctx, format.Prompt{Messages: msgs, Think: false}, opt, func(string) {}, func(string) {}, func(t string) {
-		emit(ChatEvent{ConversationID: id, Type: "summary", Text: t})
+	// 要約の断片も、返事と同じく 50 ミリ秒ごとにまとめて送る(0068)
+	batch := newTextBatcher(textBatchInterval, func(_, text string) {
+		emit(ChatEvent{ConversationID: id, Type: "summary", Text: text})
 	})
+	out, st, err := cs.gen.Generate(sctx, format.Prompt{Messages: msgs, Think: false}, opt, func(string) {}, func(string) {}, func(t string) {
+		batch.Add("summary", t)
+	})
+	batch.Flush()
 	if err != nil {
 		return "", st, err
 	}

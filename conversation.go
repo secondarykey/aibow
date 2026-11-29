@@ -808,9 +808,14 @@ func (cs *Conversations) generate(ctx context.Context, conv Conversation, messag
 		model = info.Name // どのモデルの返事か、発言ごとに記録する
 	}
 
-	// 思考と答えを受け取りながら、時間を測る(画面の統計行と「思考の過程(N秒)」に使う)
+	// 思考と答えを受け取りながら、時間を測る(画面の統計行と「思考の過程(N秒)」に使う)。
+	// 時刻は断片が届いた時刻で測る(まとめて送った時刻ではない。0068)
 	start := time.Now()
 	var firstAt, thinkStart, thinkEnd time.Time
+	// 断片は 50 ミリ秒ごとにまとめて画面に送る(1トークンごとに送ると、そのたびに画面を描き直すため。0068)
+	batch := newTextBatcher(textBatchInterval, func(kind, text string) {
+		emit(ChatEvent{ConversationID: conv.ID, Type: kind, Text: text})
+	})
 	onText := func(kind string) func(string) {
 		return func(t string) {
 			now := time.Now()
@@ -824,7 +829,7 @@ func (cs *Conversations) generate(ctx context.Context, conv Conversation, messag
 			} else if thinkEnd.IsZero() {
 				thinkEnd = now
 			}
-			emit(ChatEvent{ConversationID: conv.ID, Type: kind, Text: t})
+			batch.Add(kind, t)
 		}
 	}
 
@@ -840,6 +845,9 @@ func (cs *Conversations) generate(ctx context.Context, conv Conversation, messag
 		},
 		onText("thinking"), onText("content"),
 	)
+	batch.Flush() // 溜めた分は必ず送る(停止やエラーで終わったときも、届いた文字は画面に出す)
+	// 学習用: まとめたことで、画面への知らせが何回に減ったか(0068)
+	log.Infof("生成 %d トークン・思考と答えの断片 %d 個を、画面に送った知らせ %d 回にまとめました", st.GenTokens, batch.pieces, batch.sent)
 	if st.ProjectorCPU {
 		// 画像を読む部品(mmproj)が GPU に載らず CPU に載った(0030 の決定事項 23)。画像は読めるが、エンコードが 15〜30 倍遅くなる
 		emit(ChatEvent{ConversationID: conv.ID, Type: "notice",

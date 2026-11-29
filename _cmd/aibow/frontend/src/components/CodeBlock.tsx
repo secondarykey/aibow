@@ -6,7 +6,7 @@
 // 保存とコピーはドロップダウン付きのボタン: 保存はふだん SVG(▾ で PNG)、コピーはふだんコードの文字(▾ で PNG の画像)。
 // 生成中はコードブロックが途中のことがあるので、図にするのは閉じる記号(```)が届いてから。
 // それまでと、図の書き方が間違っていたときはコードのまま見せる
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { copyText } from "../backend";
 import { LuCode, LuDownload } from "react-icons/lu";
 import { CopyButton } from "./CopyButton";
@@ -34,13 +34,15 @@ export function CodeBlock({ code, lang, closed }: Props) {
 
 function Code({ code, lang }: { code: string; lang: string }) {
   // 色付けの読み込みが終わったら描き直す(読み込みは最初の1回だけ)
-  const [, setLoaded] = useState(isHighlighterLoaded());
+  const [loaded, setLoaded] = useState(isHighlighterLoaded());
   useEffect(() => {
     if (lang && !isHighlighterLoaded()) {
       loadHighlighter().then(() => setLoaded(true)).catch(err => console.error("色付けを読み込めませんでした:", err));
     }
   }, [lang]);
-  const html = lang ? highlight(code, lang) : null;
+  // 色付けの結果を覚える(0068)。生成中に返事が描き直されても、中身が同じコードブロックは色付けし直さない
+  // (loaded は読み込みが終わったら色付けし直すため。highlight は読み込み前なら null を返す)
+  const html = useMemo(() => (lang ? highlight(code, lang) : null), [code, lang, loaded]);
   if (html === null) return <pre><code>{code}</code></pre>;
   return <pre><code className="hljs" dangerouslySetInnerHTML={{ __html: html }} /></pre>;
 }
