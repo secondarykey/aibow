@@ -46,13 +46,12 @@ import { WorktreeBar } from "./components/WorktreeBar";
 import { WorktreeDiff } from "./components/WorktreeDiff";
 import { useWorktree } from "./worktree";
 import { LuSettings } from "react-icons/lu";
-import { ChatService, isBrowser, me, onReconnect, onWindowFocus } from "./backend";
-import { showName } from "./directory";
+import { ChatService, isBrowser, onReconnect } from "./backend";
 import type { ServerInfo } from "../bindings/github.com/secondarykey/aibow/mcp/client";
-import type { ConversationRef, SharedRead } from "../bindings/github.com/secondarykey/aibow";
 import { useUnsaved } from "./unsaved";
 import { useScreenErrors } from "./app/useScreenErrors";
 import { useListPanel } from "./app/useListPanel";
+import { useSharedConversations } from "./app/useSharedConversations";
 import { ImeFocusRelay } from "./imeFocus";
 import { errorMessage, operationEvents } from "./errors";
 import { setTheme } from "./theme";
@@ -453,18 +452,9 @@ export default function App() {
     setConvSettingsOpen(true);
   };
   // 一覧で会話を選んだら、設定の画面を閉じてその会話を出す
-  // ほかの人の会話を読むだけで開いているとき(共有された会話・管理者が読む。0018 の 11-2)
-  const [reading, setReading] = useState<SharedRead | null>(null);
+  // ほかの人の会話(共有された会話・管理者が読む)の一覧と、読んでいる会話(app/useSharedConversations.ts)
+  const { reading, setReading, shared, reloadShared, onSetInactive, copyReading } = useSharedConversations({ convs, toasts, focusInput, addError });
   inOpScope.current = settingsOpen || adminOpen || (!reading && showConvSettings);
-  const [shared, setShared] = useState<ConversationRef[]>([]);
-  const reloadShared = useCallback(() => {
-    if (!me.login) return; // ログインの要らない形(1人)には、ほかの人がいない
-    ChatService.SharedConversations().then(list => setShared(list ?? []), () => {});
-  }, []);
-  useEffect(() => {
-    reloadShared();
-    return onWindowFocus(reloadShared); // ほかの人が共有した・やめたことを、ウィンドウに戻ったときに拾う
-  }, [reloadShared]);
   const onOpenShared = (id: string) => guard(() => onOpenSharedNow(id));
   const onOpenSharedNow = (id: string) => {
     closeOverlay();
@@ -479,26 +469,6 @@ export default function App() {
         reloadShared();
       },
     );
-  };
-  // 会話を非アクティブにする / 戻す(0055)。付けた人の一覧だけが変わるので、変えたほうの一覧を読み直す
-  const onSetInactive = (id: string, isShared: boolean, inactive: boolean) => {
-    ChatService.SetConversationInactive(id, inactive)
-      .then(() => (isShared ? reloadShared() : convs.reloadList()))
-      .catch(err => {
-        addError(errorMessage(err));
-        if (isShared) reloadShared(); // 共有をやめられたなど。一覧から消す
-      });
-  };
-  // 写して続ける:写した会話(自分の会話)を開く
-  const copyReading = () => {
-    if (!reading) return;
-    ChatService.CopyShared(reading.conversation.id)
-      .then(c => {
-        setReading(null);
-        toasts.notify(`${showName(reading.owner_name, reading.owner_display, true)} の会話を複製しました`);
-        return convs.reloadList().then(() => convs.open(c.id));
-      })
-      .then(focusInput, err => addError(errorMessage(err)));
   };
 
   const onOpen = (id: string) => guard(() => onOpenNow(id));
