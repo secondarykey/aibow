@@ -538,6 +538,14 @@ export function SaveToProfile(conv: uuid$0.UUID, profile: uuid$0.UUID): $Cancell
 }
 
 /**
+ * SearchMessages は、自分の会話の質問と答え(thinking なら思考も)から text を含む発言を探す。
+ * アプリモードは手元の aibow.db、サーバーモードのアプリとブラウザは aibow-server の server.db で探し、同じ形で返す
+ */
+export function SearchMessages(text: string, thinking: boolean): $CancellablePromise<ui$0.SearchResult> {
+    return $Call.ByID(576377379, text, thinking);
+}
+
+/**
  * Send は会話にユーザーの発言を足し、返事を生成する。
  * 返事の中身は戻り値ではなく、chat イベントで少しずつ送る。
  * 

@@ -28,7 +28,7 @@
 //
 // 会話の履歴と設定は Go が SQLite に保存している。画面は表示と入力に専念する。
 // Go のメソッドは、wails3 generate bindings が作った frontend/bindings の関数として呼ぶ。
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranscript } from "./transcript";
 import { Toasts, useToasts } from "./toast";
 import { useModels } from "./useModels";
@@ -62,6 +62,8 @@ import { useToolContext } from "./app/useToolContext";
 import { ImeFocusRelay } from "./imeFocus";
 import { errorMessage, operationEvents } from "./errors";
 import { setTheme } from "./theme";
+import type { Jump } from "./bodySearch";
+import type { SearchHit } from "../bindings/github.com/secondarykey/aibow";
 
 export default function App() {
   // 生成とモデルの読み込みは同時にできない(Go 側のコンテキストが1つしかないため)
@@ -118,6 +120,19 @@ export default function App() {
   // 会話の一覧の開け閉めと幅・F2 で名前を変える(app/useListPanel.ts)
   const list = useListPanel({ offChat, currentId, unavailable });
   const { wideOpen, overlay, setListOpen, onToggleOpen, listWidth, renamingId, setRenamingId, endRename } = list;
+
+  // 本文に当たった発言へ飛ぶ(0072)。抜き出しを押したら会話を開き(開いている会話でも開き直す)、開いた会話の表示(ChatView)が飛ぶ。
+  // 開き直すのは、この画面で送った返事は表示の中に保存された発言の ID がまだ無く、飛ぶ先を探せないため。
+  // その会話で生成している間は開き直さない(生成中の返事の表示を作り直さないように)
+  const [jump, setJump] = useState<Jump | null>(null);
+  const jumpSeq = useRef(0);
+  const onOpenHit = (hit: SearchHit) => {
+    const id = hit.conversation_id;
+    const reload = !(id === currentId && id === chat.generatingId && !offChat && !reading);
+    setJump({ conversationId: id, messageId: hit.message_id, field: hit.field, word: hit.match, seq: ++jumpSeq.current, reload });
+    if (reload) onOpen(id);
+    else list.closeOverlay();
+  };
 
   // 開いている会話の設定(新しい会話の画面では、これから作る会話の設定 = 選んだプロファイルの写し)
   const settings = convs.current?.conversation.settings ?? convs.draft;
@@ -321,6 +336,7 @@ export default function App() {
           firstId={convs.current?.usage?.first_id ?? null}
           conversationId={currentId}
           pinQuestion={app.settings?.display.pin_question ?? false}
+          jump={jump?.conversationId === currentId ? jump : null}
           onStop={chat.stop}
           onAnswer={chat.answer}
           retry={{ disabled: busy !== "idle", onRegenerate: chat.regenerate, onResend: chat.resend }}
@@ -392,6 +408,7 @@ export default function App() {
     shared,
     readingId: reading?.conversation.id ?? null,
     onOpenShared,
+    onOpenHit,
     onSetInactive,
     workspaces: workspaces.workspaces ?? [],
     currentWorkspace: convs.current ? convs.current.conversation.settings.workspace ?? "" : null,

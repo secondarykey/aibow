@@ -7,6 +7,7 @@ export type {
     FolderView,
     ModelSettingsResult,
     ModelsResult,
+    SearchResult,
     ServerFolderInfo,
     ServerFolderView,
     ServerSettingsView,

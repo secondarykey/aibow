@@ -289,3 +289,10 @@ footer.home .composer textarea { line-height: 1.5; min-height: calc(3 * 1.5em + 
   border: none; background: transparent; color: var(--muted);
 }
 .reply-action:hover { background: var(--bg); color: var(--text); }
+/* 本文に当たった発言へ飛んだとき(0072。ChatView の jump)。吹き出しを少しの間(2 秒)背景で強調し、
+   当たった語には CSS の Custom Highlight API で印を付ける(描いた Markdown の DOM を書き換えない) */
+.msg.search-flash { animation: search-flash 2s ease-out; }
+@keyframes search-flash {
+  0%, 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); background-color: color-mix(in srgb, var(--accent) 14%, var(--panel)); }
+}
+::highlight(search-hit) { background-color: color-mix(in srgb, var(--accent) 35%, transparent); color: inherit; }

@@ -15,7 +15,7 @@ aibow に残っている課題の一覧(入口)。ルールと全体の構成は
 | ⬜ | コーディングエージェントとして洗練する(worktree では確認なしで書き、本体へは確認する・決めたコマンドは聞かない・テストで落ちたら直すループなど) | [検討メモ](_docs/backlog-coding-agent.md) |
 | ⬜ | コマンドの出力を途中から見せる(go test などの実行中に、出力を流して見せる) | [検討メモ](_docs/backlog.md#コマンドの出力を途中から見せる) |
 | ⬜ | 裏で要約する(返事を書き終えたあと、次に備えて2つ目の作業領域で要約しておく) | [検討メモ](_docs/backlog.md#裏で要約する) |
-| 🔧 | 会話の中身(発言の本文)で探す(まず LIKE。FTS5・意味の近さはあと) | [0072-search-messages.md](_docs/features/0072-search-messages.md) |
+| 🔧 | 会話の中身(発言の本文)で探す(まず LIKE。FTS5・意味の近さはあと。画面で確かめる) | [0072-search-messages.md](_docs/features/0072-search-messages.md) |
 | ⬜ | KV キャッシュの使い回しを良くする | [検討メモ](_docs/backlog.md#kv-キャッシュの使い回しを良くする) |
 
 ## ツールと MCP

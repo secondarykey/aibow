@@ -10,6 +10,7 @@
 | `conversations.go` | 会話の読み書きと「生成中」の印(`LockConversation`)。発言と要約の持ち主の条件 `ownConversation`・`ownMessage` もここ |
 | `share.go` | 会話の共有とほかの人の会話を読む(0018 の 11-2)。誰に見えるかの条件 `conversationShared`・共有の相手を覚える `setShareTargets`(プロファイルを配るのにも使う)・共有の相手を選ぶ一覧 `Directory`・見えている理由 `shareReasons`・一覧の非アクティブの印(0055) |
 | `messages.go` | 発言と、発言に付けた読み込んだファイル(`files`。0030) |
+| `search.go` | 会話の中身(発言の本文)で探す(`SearchMessages`。0072)。LIKE の部分一致で、持ち主・role で絞り、新しい順に上限まで。抜き出しはルートの `aibow.NewSearchHit` |
 | `compactions.go` | 要約(compact) |
 | `profiles.go` | プロファイルとプロファイルを配る(0018 の 11-1)。見える・変えられるの条件 `profileVisible`・`profileUsed`・`profileEditable` |
 | `settings.go` | アプリ全体の設定(`app_settings`)と人ごとの設定(`user_settings`) |

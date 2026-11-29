@@ -11,6 +11,8 @@ import { RenderedText } from "./RenderedText";
 import { ToolCard } from "./ToolCard";
 import { useStickToBottom } from "../stickToBottom";
 import { QUESTION_ATTR, usePinnedQuestion } from "../pinnedQuestion";
+import { MESSAGE_ATTR, THINKING_ATTR, useSearchJump } from "../searchJump";
+import type { Jump } from "../bodySearch";
 import { useQuestionsOnly } from "../questionsOnly";
 import { FileChips } from "./FileChips";
 
@@ -41,12 +43,14 @@ export interface Discard {
 // truncate で外れて、モデルに渡していないので薄く表示する(発言そのものは保存されている)
 // conversationId は表示している会話の ID。会話を切り替えたら、一番下(最新の発言)から見せる
 // pinQuestion は、スクロールして質問が上に隠れたら、その質問を右上に出しておくか(アプリの設定の「画面」)
-export function ChatView({ items, firstId, conversationId, pinQuestion, readOnly = false, onStop, onAnswer, exclude, discard, retry }: {
+// jump は、本文に当たった発言へ飛ぶ先(一覧の抜き出しを押した。0072。searchJump.ts)。この会話の発言でなければ渡さない
+export function ChatView({ items, firstId, conversationId, pinQuestion, readOnly = false, jump, onStop, onAnswer, exclude, discard, retry }: {
   items: Item[];
   firstId: string | null;
   conversationId: string | null;
   pinQuestion: boolean;
   readOnly?: boolean; // ほかの人の会話を読むだけ(0018 の 11-2)。直す・作り直す・モデルに渡さないを出さない
+  jump?: Jump | null;
   onStop(): void;
   exclude: Exclude;
   discard?: Discard;
@@ -70,6 +74,8 @@ export function ChatView({ items, firstId, conversationId, pinQuestion, readOnly
     pinRef(node);
   }, [stickRef, pinRef]);
   const pinnedItem = pinned !== null ? items[pinned] : undefined;
+  // 本文に当たった発言へ飛ぶ(0072)。発言が表示に出たら一度だけ
+  useSearchJump(el, jump, items, conversationId);
   // やり直せるのは最後のやり取りだけ: 最後の発言(直す)と、その後ろの最後の返事(作り直す)
   const lastUser = lastIndex(items, it => it.kind === "user");
   const lastAssistant = lastIndex(items, it => it.kind === "assistant");
@@ -203,7 +209,7 @@ const ChatItem = memo(function ChatItem({ item: it, index: i, faded, editing, la
             className={"msg user" + fadedClass + (it.excluded ? " excluded" : "") + (current ? " current" : "")}
             title={questionsOn ? "この質問へ飛ぶ" : it.excluded ? EXCLUDED_TITLE : faded ? FADED_TITLE : undefined}
             onClick={questionsOn ? () => actions.exitQuestions(i) : undefined}
-            {...{ [QUESTION_ATTR]: i }}
+            {...{ [QUESTION_ATTR]: i, [MESSAGE_ATTR]: it.msgId }}
           >
             {it.text}
           </div>
@@ -291,6 +297,7 @@ function AssistantMessage({ view, msgId, faded, onStop, onAnswer, excludeButton,
     <div
       className={"msg assistant" + (faded ? " faded" : "") + (excluded ? " excluded" : "")}
       title={excluded ? EXCLUDED_TITLE : faded ? FADED_TITLE : undefined}
+      {...{ [MESSAGE_ATTR]: view.finalId }}
     >
       {view.summarizing && <Summarizing text={view.summary ?? ""} />}
       {view.compactNote && <CompactNote note={view.compactNote} draft={view.compactDraft} />}
@@ -300,16 +307,16 @@ function AssistantMessage({ view, msgId, faded, onStop, onAnswer, excludeButton,
         // 確認を待っているカードがあれば、枠を開いたままにする(畳んでいると、待っていることに気づけない)
         <Process label={view.processLabel ?? ""} forceOpen={view.steps.some(s => s.tools.some(t => t.confirm))}>
           {view.steps.map((s, i) => (
-            <div key={i} className="step">
-              {s.thinking && <Thinking label={s.thinkLabel} text={s.thinking} />}
+            <div key={i} className="step" {...{ [MESSAGE_ATTR]: s.msgId }}>
+              {s.thinking && <Thinking label={s.thinkLabel} text={s.thinking} msgId={s.msgId} />}
               {s.content && <div className="body"><RenderedText text={s.content} /></div>}
               {s.tools.map((t, j) => <ToolCard key={j} tool={t} generating={!!view.generating} onAnswer={onAnswer} />)}
             </div>
           ))}
-          {view.thinking && <Thinking label={view.thinkLabel} text={view.thinking} />}
+          {view.thinking && <Thinking label={view.thinkLabel} text={view.thinking} msgId={view.finalId} />}
         </Process>
       ) : (
-        view.thinking && <Thinking label={view.thinkLabel} text={view.thinking} />
+        view.thinking && <Thinking label={view.thinkLabel} text={view.thinking} msgId={view.finalId} />
       )}
       <div className="body">
         {view.waiting && !view.summarizing && <p className="waiting">応答待ち…</p>}
@@ -516,14 +523,15 @@ function Process({ label, forceOpen, children }: { label: string; forceOpen: boo
 }
 
 // 思考は畳んだ状態で出し、クリックで開いたときだけ中身を見せる
-function Thinking({ label, text }: { label: string; text: string }) {
+// msgId は、その回の保存された発言の ID(本文の検索で思考に当たった発言へ飛ぶ印。0072)
+function Thinking({ label, text, msgId }: { label: string; text: string; msgId?: string }) {
   // 開いているときは、思考の続きが見えるように下まで送る(上にスクロールして読んでいる間は送らない)。
   // 開いたときは、一番下(最新の思考)から見せる
   const [open, setOpen] = useState(false);
   const box = useStickToBottom<HTMLDivElement>(text, open);
 
   return (
-    <details className="thinking" onToggle={e => setOpen(e.currentTarget.open)}>
+    <details className="thinking" onToggle={e => setOpen(e.currentTarget.open)} {...{ [THINKING_ATTR]: msgId }}>
       <summary>{label}</summary>
       <div ref={box}>{text}</div>
     </details>
