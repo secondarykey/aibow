@@ -25,7 +25,7 @@ aibow に残っている課題の一覧(入口)。ルールと全体の構成は
 | ⬜ | 確認のカードの「今後も同じ」がツール全体に効くと分かりにくい(git status を許したつもりで run_command が全部通る)。コマンドごとの許可 | [検討メモ](_docs/backlog.md#確認のカードの今後も同じが何に効くか分かりにくいコマンドごとの許可) |
 | ⬜ | MCP の OAuth(ログインが要る url の MCP のサーバー) | [検討メモ](_docs/backlog.md#mcp-の-oauth) |
 | ⬜ | Web で検索する(ページを読むのは組み込みの `fetch_url` で済んだ。残りは探すほう) | [検討メモ](_docs/backlog.md#web-で検索する) |
-| ⬜ | aibow-cli(`claude -p` のように、コマンドラインから非対話でエージェントを動かす。メモ帳の編集を Claude Code から置き換える) | [0071-cli.md](_docs/features/0071-cli.md) |
+| 🔧 | aibow-cli(`claude -p` のように、コマンドラインから非対話でエージェントを動かす。メモ帳の編集を Claude Code から置き換える) | [0071-cli.md](_docs/features/0071-cli.md) |
 
 ## aibow-server と組織で使う
 
