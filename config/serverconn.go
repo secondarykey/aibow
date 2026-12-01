@@ -13,6 +13,7 @@ import (
 
 // つなぎ先をどこで決めたか(ServerTarget.Source)。
 const (
+	ServerFromArgs     = "args"     // 画面のアプリの起動の引数 --server(手で書いた。0073)
 	ServerFromSettings = "settings" // settings.json の serverUrl(手で書いた)
 	ServerFromEnv      = "env"      // 環境変数 AIBOW_SERVER_URL(手で書いた)
 	ServerFromScreen   = "screen"   // 画面で決めた(connection.json)
@@ -20,6 +21,8 @@ const (
 
 // ServerSources は、つなぎ先を決めるのに使う設定の中身。呼ぶ側が読んで渡す。
 type ServerSources struct {
+	ArgURL   string         // 画面のアプリの起動の引数 --server(形を確かめたもの。0073)
+	ArgCert  string         // 画面のアプリの起動の引数 --server-cert
 	Settings SettingsFile   // settings.json(serverUrl・serverKey・serverCert)
 	EnvURL   string         // AIBOW_SERVER_URL(形を確かめたもの。誤りなら空にして渡す)
 	EnvKey   string         // AIBOW_SERVER_KEY
@@ -40,11 +43,14 @@ type ServerTarget struct {
 	TokenUnprotected bool
 }
 
-// ResolveServer は、つなぎ先を決める。強い順に settings.json の serverUrl > 環境変数 AIBOW_SERVER_URL(0015 の 20)> 画面で決めたもの(connection.json)。
+// ResolveServer は、つなぎ先を決める。強い順に 起動の引数 --server(0073)> settings.json の serverUrl > 環境変数 AIBOW_SERVER_URL(0015 の 20)> 画面で決めたもの(connection.json)。
 // 手で書いた値があれば、画面の値は使わない(書いたのに効かない、が起きないように。0019 の決定事項 5)。
-// 手で書いたときの鍵と証明書は、settings.json の serverKey・serverCert > 環境変数 AIBOW_SERVER_KEY・AIBOW_SERVER_CERT。
+// 手で書いたときの鍵は settings.json の serverKey > 環境変数 AIBOW_SERVER_KEY(鍵は引数にしない。0073 の決定事項 2)、
+// 証明書は --server-cert > settings.json の serverCert > 環境変数 AIBOW_SERVER_CERT。
 func ResolveServer(s ServerSources) ServerTarget {
 	switch {
+	case s.ArgURL != "":
+		return s.handWritten(s.ArgURL, ServerFromArgs)
 	case s.Settings.ServerURL != "":
 		return s.handWritten(s.Settings.ServerURL, ServerFromSettings)
 	case s.EnvURL != "":
@@ -62,7 +68,7 @@ func (s ServerSources) handWritten(url, source string) ServerTarget {
 	return ServerTarget{
 		URL: url, Source: source,
 		Key:  cmp.Or(s.Settings.ServerKey, s.EnvKey),
-		Cert: cmp.Or(s.Settings.ServerCert, s.EnvCert),
+		Cert: cmp.Or(s.ArgCert, s.Settings.ServerCert, s.EnvCert),
 	}
 }
 
