@@ -12,8 +12,8 @@ import (
 )
 
 // allowOnly は、names のツールだけを確認せずに使う決まり(aibow-cli の --allowedTools と同じ形)。
-func allowOnly(names ...string) func(group, name string) config.ToolPolicy {
-	return func(group, name string) config.ToolPolicy {
+func allowOnly(names ...string) func(group, name string, confirmable bool) config.ToolPolicy {
+	return func(group, name string, _ bool) config.ToolPolicy {
 		if slices.Contains(names, name) || (group != "" && slices.Contains(names, group)) {
 			return config.ToolAllow
 		}

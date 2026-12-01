@@ -25,8 +25,9 @@ type FixedTools struct {
 	Folders []tool.Folder
 	// Servers は、使う MCP のサーバー(RemoteTools に渡したサーバーの名前)
 	Servers []string
-	// Policy は、ツールの扱い(off / ask / allow)。group は組み込みなら空、MCP のツールならサーバーの名前。nil なら全部使わない
-	Policy func(group, name string) config.ToolPolicy
+	// Policy は、ツールの扱い(off / ask / allow)。group は組み込みなら空、MCP のツールならサーバーの名前。
+	// confirmable は書き換えるツール・コマンドか(tool.Confirmable。決まりの既定で確認するもの)。nil なら全部使わない
+	Policy func(group, name string, confirmable bool) config.ToolPolicy
 }
 
 // PolicyFromFixed は、ツールの扱いをその回だけの決まり(SetFixedTools)で決めたこと(ToolState.From)
@@ -38,11 +39,11 @@ func (cs *Conversations) SetFixedTools(f *FixedTools) {
 }
 
 // policy は、その回だけの決まりでのツールの扱い。
-func (f *FixedTools) policy(group, name string) config.ToolPolicy {
+func (f *FixedTools) policy(group, name string, confirmable bool) config.ToolPolicy {
 	if f.Policy == nil {
 		return config.ToolOff
 	}
-	return f.Policy(group, name)
+	return f.Policy(group, name, confirmable)
 }
 
 // fixedServers は、その回だけの決まりで使う MCP のサーバー(プロファイルで使えないものは外す)。

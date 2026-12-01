@@ -92,7 +92,7 @@ func (cs *Conversations) policyOf(set ConversationSettings, group, name string, 
 		return config.ToolOff, PolicyFromAdmin // aibow-server の管理者が禁止した(会話の上書きでも使えない。0024 の決定事項 22)
 	}
 	if cs.fixed != nil {
-		return cs.fixed.policy(group, name), PolicyFromFixed // その回だけの決まり(aibow-cli。会話の上書き・PC の既定は見ない)
+		return cs.fixed.policy(group, name, confirmable), PolicyFromFixed // その回だけの決まり(aibow-cli。会話の上書き・PC の既定は見ない)
 	}
 	p, ok := set.ToolPolicies[name]
 	if ok && p != config.ToolOn {
