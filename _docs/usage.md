@@ -775,6 +775,70 @@ aibow-server は「どこから来たか」で、ログインなし(`login: fals
 - IIS(ARR):サーバーの「Application Request Routing Cache」→「Server Proxy Settings」の「Preserve client IP in the following header」に `X-Forwarded-For` と書きます(既定で入っています)。
   ARR は `192.0.2.1:51234` のようにポートも書きますが、aibow-server はポートを外して読みます
 
+## コマンドラインから使う(aibow-cli)
+
+`aibow-cli` は、画面を持たずに1回の依頼をエージェントにさせ、答えを標準出力に書いて終わる exe です(0071)。
+ほかのアプリ(メモ帳など)が、`claude -p` の代わりに呼べるように、引数を Claude Code にそろえています。
+
+- 生成は aibow-server に頼みます(llama.cpp は読み込みません)。先に aibow-server を起動しておいてください
+- エージェントのループ・ツール・MCP のサーバーは、aibow-cli を起動した PC で動きます(ファイルのツールが読むのは、その PC のフォルダです)
+- 会話は既定で aibow-server に残り、あとからアプリ・ブラウザの会話の一覧で見返せます(題は依頼の文から付きます)
+
+ビルドはリポジトリのフォルダで次のとおりです(`go install ./_cmd/aibow-cli` なら Go の bin フォルダに入ります)。
+
+```bash
+go build -o aibow-cli.exe ./_cmd/aibow-cli
+```
+
+たとえば、Claude Code を次のように呼んでいたなら、
+
+```
+claude -p "<依頼>" --mcp-config mcp.json --strict-mcp-config --allowedTools mcp__binder,Read,Grep,Glob --add-dir=D:/notes
+```
+
+コマンドの名前を `aibow-cli` に替えるだけで、同じ意味で動きます。
+
+```
+aibow-cli -p "<依頼>" --mcp-config mcp.json --strict-mcp-config --allowedTools mcp__binder,Read,Grep,Glob --add-dir=D:/notes
+```
+
+| 引数 | 意味 |
+|---|---|
+| `-p <文>` | 依頼の文。`-p` だけか `-p -` なら標準入力から読みます(長い依頼・改行を含む依頼) |
+| `--mcp-config <パス>` | 使う MCP のサーバー。形は `mcp.json` と同じ `{"mcpServers": {...}}`(Claude Code の `--mcp-config` のファイルをそのまま渡せます)。何回も書けば全部を足します。渡したファイルのサーバーだけを使い、アプリの `mcp.json` は読みません(`--strict-mcp-config` はいつも効いているので、書いても書かなくても同じです) |
+| `--allowedTools <名前,…>` | 確認せずに使うツール(`--allowed-tools` も同じ。`,` か空白で区切ります)。書いたツールだけをモデルに見せます。名前は aibow のツールの名前(`read_file`・`edit_file` など)・MCP のサーバーの名前(そのサーバーのツール全部)・`<サーバー>__<ツール>`。Claude Code の名前も読み替えます(`mcp__<サーバー>`・`mcp__<サーバー>__<ツール>`・`Read`→`read_file`・`Grep`→`search_files`・`Glob`→`list_files`・`Edit`→`edit_file`・`Write`→`write_file`・`Bash`→`run_command`)。読み替えられない名前は、標準エラーに書いて飛ばします。書かなければ、組み込みの読むだけのツールだけを使います |
+| `--add-dir <パス>` | ファイルのツールで扱うフォルダ(`--add-dir=<パス>` も同じ。何回も書けます。最初のものがメイン)。`--allowedTools` に書き換えるツール(`edit_file`・`write_file`)があれば書け、無ければ読むだけです。書かなければ、今いるフォルダを読むだけで扱います |
+| `--output-format <形>` | `text`(既定。最後の答えだけ)・`json`(終わったときに1つの JSON)・`stream-json`(途中経過を1行1つの JSON で、最後に結果の行) |
+| `--server <URL>` | つなぐ aibow-server(下の「つなぎ先と鍵」) |
+| `--key-file <パス>` | API キーを書いたファイル(1行目) |
+| `--fingerprint <SHA-256>` | 自己署名の証明書のフィンガープリント |
+| `--model <名前>` | 使うモデル(ID・一覧の名前・Ollama の名前のどれでも) |
+| `--profile <名前>` | 使うプロファイル(配られたものも) |
+| `--system-prompt <文>` / `--append-system-prompt <文>` | システムプロンプトを置き換える / 後ろに足す |
+| `--no-thinking` | 思考させない |
+| `--no-save` | 会話を aibow-server に残さない(その回だけメモリの中で動かします) |
+| `--resume <会話の ID>` | 残した会話を続ける(ID は `json` の出力の `conversation_id`)。続けられるのは自分の会話だけです。`--no-save` とは一緒に使えません |
+| `--verbose` | ログを詳しくし(Debug)、標準エラーにも出す |
+| `--version` / `-h` | バージョン / 使い方を出す |
+
+- `--resume` で続けるときも、ツール・MCP のサーバー・フォルダはその回の引数で決めます(会話には残しません)。モデル・システムプロンプトは、引数があればその会話の設定を書き換えます
+- 終了コードは、`0` が答えを書けた、`1` が生成・ツール・つなぎ先のエラー(理由を標準エラーに1行)、`2` が引数の誤りです
+- `json` の出力は `result`(答え)・`conversation_id`(`--no-save` なら空)・`model`・`usage`(トークン数)・`tool_calls`(ツールを実行した回数)・`stop_reason`・`is_error`・`error` です
+- 非対話なので、ツールの実行の前に確かめることはしません。`--allowedTools` に書いたツールは確かめずに実行し、書いていないツールはモデルに見せません
+- ログは `%APPDATA%\aibow\logs\aibow-cli_<日付>.log`(`AIBOW_LOG_DIR` で変えられます)に書きます。標準出力には答え(か JSON)だけを書きます
+
+### つなぎ先と鍵
+
+何も書かなければ、画面のアプリのサーバーモードと同じ aibow-server につなぎます(同じ PC の同じ人なら、設定は要りません)。
+
+- つなぎ先:`--server` > アプリと同じ決め方(`settings.json` の `serverUrl` > `AIBOW_SERVER_URL` > 設定の画面の「サーバー」で決めたもの)> `http://127.0.0.1:8089`
+- 鍵:`AIBOW_API_KEY` > `--key-file` > つなぎ先がアプリと同じときだけ、アプリの鍵(`settings.json` の `serverKey`・`AIBOW_SERVER_KEY`・画面でログインしたときのアプリ用のトークン)。
+  鍵は引数には書けません(プロセスの一覧からほかの人に見えるため)。アプリ用のトークンは 10 日で切れるので、ほかのアプリから毎回呼ぶときは API キー(`aibow-server user key <名前>`。期限なしにできます)を `AIBOW_API_KEY` か `--key-file` で渡してください。
+  127.0.0.1 だけでログインなしの aibow-server なら、鍵は要りません
+- 自己署名の証明書(HTTPS):`--fingerprint` > つなぎ先がアプリと同じときのアプリの証明書 > 設定の画面で信頼したつなぎ先が同じときのフィンガープリント。
+  どれも無く OS が信頼していない証明書なら、つながずにエラーで終わります(非対話なので、初めての証明書を確かめられないため)
+- aibow-server の管理者が禁止したツール(`server-tools.json`)は、アプリのサーバーモードと同じく aibow-cli には効きません(ツールは aibow-cli の PC で動くため)。プロファイルで使えないツールは使えません
+
 ## 設定の変更
 
 設定は2つの画面に分かれています。どちらも、チャットの代わりに会話の場所に開きます。
@@ -846,10 +910,11 @@ aibow-server は「どこから来たか」で、ログインなし(`login: fals
 | `AIBOW_DB` | `%APPDATA%\aibow\aibow.db` | 会話を保存する SQLite のファイル。フォルダが無ければ作る |
 | `AIBOW_SETTINGS` | `%APPDATA%\aibow\settings.json` | 設定ファイル(手で書く設定。aibow-server のつなぎ先 `serverUrl` など)。`mcpServers` を書くと、起動したときに `mcp.json` へ移す |
 | `AIBOW_SERVER_KEY` | なし | aibow-server の API キー(`aibow-server user key <名前>` で作ったもの)。つなぎ先を `settings.json` の `serverUrl` か `AIBOW_SERVER_URL` に手で書いて、ログインが要る aibow-server につなぐときだけ使う。設定の画面の「サーバー」でログインしたときは要らない(アプリ用のトークンを使う。0019)。settings.json の `serverKey` が優先 |
+| `AIBOW_API_KEY` | なし | aibow-cli が aibow-server につなぐときの API キー(`aibow-server user key <名前>` で作ったもの)。`--key-file` とアプリの鍵より強い(「コマンドラインから使う」)。画面のアプリは読まない |
 | `AIBOW_SERVER_CERT` | なし | aibow-server の証明書のファイル(自己署名の証明書で HTTPS にしているとき)。`AIBOW_SERVER_KEY` と同じく、つなぎ先を手で書いたときだけ使う(画面でつないだときは、確かめたフィンガープリントで信頼する)。settings.json の `serverCert` が優先 |
 | `AIBOW_CONNECTION` | `%APPDATA%\aibow\connection.json` | 設定の画面の「サーバー」で決めた aibow-server のつなぎ先・信頼した証明書のフィンガープリント・アプリ用のトークン(DPAPI で包む)と、信頼した最後のつなぎ先(`known`。ログアウトしても残す)。aibow が書く。`serverUrl`・`AIBOW_SERVER_URL` を手で書いてあれば使わない |
 | `AIBOW_SERVER_URL` | なし | 生成を頼む aibow-server のつなぎ先(例: `http://127.0.0.1:8089`)。書けばアプリは llama.cpp を読み込まない。settings.json の `serverUrl` が優先(「画面のアプリを aibow-server につなぐ」) |
-| `AIBOW_LOG_DIR` | `%APPDATA%\aibow\logs` | ログファイル(`aibow_<日付>.log`。日ごと)を書くフォルダ。exe は Notice 以上(起動した版・使ったモデル・変えた設定・注意・エラーなど)だけを書き、起動したときと日付が変わったときに古いファイルを消して、今日を含めて 60 日分を残す(今日と昨日より古いものは `aibow_<日付>.log.gz` に圧縮する。`gzip -dk <ファイル>` で戻せる)。異常終了したときは同じフォルダの `aibow_crash_<日時>.log` に内容が残る(次の起動で画面に知らせる)。MCP のサーバー `aibow-mcp` も同じフォルダの `aibow-mcp_<日付>.log` に、OpenAI 互換 API の `aibow-server` は `aibow-server_<日付>.log` に書く(どちらも Info 以上・60 日分・圧縮も同じ)。フォルダが無ければ作る。`wails3 build` で作った exe は既定でここに書く。`wails3 dev` はターミナルに出し、ここの `aibow-dev_<日付>.log` にも書く(Info 以上・60 日分・圧縮も同じ。exe のログと混ざらないよう名前を分けている) |
+| `AIBOW_LOG_DIR` | `%APPDATA%\aibow\logs` | ログファイル(`aibow_<日付>.log`。日ごと)を書くフォルダ。exe は Notice 以上(起動した版・使ったモデル・変えた設定・注意・エラーなど)だけを書き、起動したときと日付が変わったときに古いファイルを消して、今日を含めて 60 日分を残す(今日と昨日より古いものは `aibow_<日付>.log.gz` に圧縮する。`gzip -dk <ファイル>` で戻せる)。異常終了したときは同じフォルダの `aibow_crash_<日時>.log` に内容が残る(次の起動で画面に知らせる)。MCP のサーバー `aibow-mcp` も同じフォルダの `aibow-mcp_<日付>.log` に、コマンドラインの `aibow-cli` は `aibow-cli_<日付>.log` に、OpenAI 互換 API の `aibow-server` は `aibow-server_<日付>.log` に書く(どちらも Info 以上・60 日分・圧縮も同じ)。フォルダが無ければ作る。`wails3 build` で作った exe は既定でここに書く。`wails3 dev` はターミナルに出し、ここの `aibow-dev_<日付>.log` にも書く(Info 以上・60 日分・圧縮も同じ。exe のログと混ざらないよう名前を分けている) |
 | `AIBOW_TOOLS` | `%APPDATA%\aibow\tools.json` | ツールの扱いの、この PC の既定(設定の画面で変えたものを aibow が書く) |
 | `AIBOW_WORKSPACES` | `%APPDATA%\aibow\workspaces.json` | この PC のワークスペース(名前を付けたフォルダの組。設定の画面の「ワークスペース」と入力欄の上で変えたものを aibow が書く。0035)。aibow-server につないでいても手元に置く |
 | `AIBOW_MCP` | `%APPDATA%\aibow\mcp.json` | MCP のサーバー(設定の画面の「MCP」で足したもの・settings.json から移したもの。aibow が書く。形は settings.json の `mcpServers` と同じ) |

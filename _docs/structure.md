@@ -67,6 +67,9 @@ Ollama が保存したファイルを aibow が直接読むので、Ollama は�
 | `config/modelplaces.go` | アプリモードのときに、設定の画面の「モデル」のタブで足した置き場所を `%APPDATA%\aibow\model-places.json` に覚える |
 | `_cmd/aibow-server/` | aibow のサーバー(OpenAI 互換の API と、ブラウザに配る画面と会話)の exe。`config.go` は引数・設定ファイル(`%APPDATA%/aibow/server.json`)・環境変数を読む部分、`main.go` はモデルを読み込んで `api` を `127.0.0.1` で待ち受けるだけ、`browser.go` はブラウザの会話(会話を `server.db` に保存し、`ui/web.go` の API を同じポートに載せる。ステップ9。ツールは組み込みの時刻・計算と `server.json` の `mcpServers`、扱いの既定は `server-tools.json`、サーバーのワークスペースは `server.json` の `workspaces`(前の形の `folders` も読む)。ステップ12・0065。並列数・作業領域・サーバーのワークスペースは管理の画面から server.json に書き戻せる。0061)、`log.go` はログの出口(`aibow-server_<日付>.log`)、バージョンはアプリと同じ(`internal/appversion`)。ルートのモジュールに入っている。画面のアプリがアプリモードでモデルを動かしているときは同時に使わない(アプリを aibow-server につないでいるときは同時に動かせる) |
 | `_cmd/dev/` | aibow-server を開発で動かす(`go run ./_cmd/dev server`。画面は vite の開発用サーバーから配る)・画面と一緒に exe を作る(`go run ./_cmd/dev build`)スクリプト |
+| `cli/` | aibow-cli の中身(0071)。`args.go` は引数(`claude -p` にそろえる)、`tools.go` は `--allowedTools` の読み替えと使えるツール・フォルダ・`--mcp-config`、`server.go` はつなぎ先と鍵(画面のアプリと同じ `config.ResolveServer` を使う)、`run.go` は会話の仕組みの組み立てと1回の送信・`--resume`、`memstore.go` は `--no-save` の保存先(会話だけメモリ)、`output.go` は出力の形と終了コード |
+| `config/serverconn.go` | aibow-server のつなぎ先・鍵・証明書をどの設定から取るか(settings.json > `AIBOW_SERVER_URL` > connection.json)。画面のアプリと aibow-cli が使う |
+| `_cmd/aibow-cli/` | コマンドラインから非対話でエージェントを動かす exe(0071)。`main.go` は引数を読んで `cli.Run` を呼ぶだけ、`log.go` はログの出口(`aibow-cli_<日付>.log`。`--verbose` のときだけ標準エラーにも)。ルートのモジュールに入っている |
 | `_cmd/aibow-mcp/` | 自作の MCP のサーバーの exe(標準入出力で話す)。`main.go` は引数の作業フォルダを読んで `mcp/server` を動かすだけ、`log.go` はログの出口(アプリと同じフォルダの `aibow-mcp_<日付>.log`)、バージョンはアプリと同じ(`internal/appversion`。`_cmd/aibow/version` の写しで、aibow-server と共通)。ルートのモジュールに入っている |
 | `_cmd/aibow/main.go` | デスクトップアプリの起動(Wails のアプリとウィンドウを作る) |
 | `_cmd/aibow/config.go` | 環境変数から設定を読む(`settings.json` も読み、aibow-server のつなぎ先を決める。MCP の係を作るのは `main.go`) |

@@ -23,6 +23,7 @@ aibow は、ローカルLLMを使ったアプリを**自分で作りながら仕
                                                      aibow/mcp/client ⇄ MCP のサーバー(%APPDATA%\aibow\mcp.json。設定の画面の「MCP」で足す。子プロセス)
 
 MCP のクライアント(Claude Code・aibow など)⇄ 標準入出力 ⇄ aibow-mcp(_cmd/aibow-mcp)= aibow/mcp/server ⇄ aibow/tool
+ほかのアプリ(メモ帳など)⇄ 引数・標準入出力 ⇄ aibow-cli(_cmd/aibow-cli)= aibow/cli ⇄ aibow(ループ・ツール・MCP のクライアントは aibow-cli の PC)⇄ aibow/api/client・aibow/store/remote ⇄ HTTP ⇄ aibow-server(0071。claude -p の置き換え)
 aibow の組み込みのツール: 会話の仕組み ⇄ aibow/mcp/client の Local ⇄ MCP(メモリ内)⇄ aibow/mcp/server ⇄ aibow/tool
 
 OpenAI 互換のクライアント(Cline など)⇄ HTTP(S)(既定は 127.0.0.1。外では API キー)⇄ aibow-server(_cmd/aibow-server)= aibow/api ⇄ aibow/engine
@@ -70,6 +71,8 @@ OpenAI 互換のクライアント(Cline など)⇄ HTTP(S)(既定は 127.0.0.1�
 | `_cmd/aibow/` | デスクトップアプリ(Wails v3 + React)。別モジュール |
 | `_cmd/aibow-server/` | aibow のサーバーの exe(OpenAI 互換の API。既定は `127.0.0.1` で待ち受け、`-host` で広げるとログインと API キーが要る。HTTPS と自己署名の証明書(`cert`)・利用者のコマンド(`user`)もここ。ステップ10。ステップ8で `aibow-api` から名前を変えた)。引数・設定ファイル(`server.json`)・環境変数を読み、モデルを読み込んで `api` を動かす。ブラウザの会話(`ui` と `server.db`)も同じポートに載せる(ステップ9)。ルートのモジュールに入れている |
 | `_cmd/dev/` | aibow-server を開発で動かす(`go run ./_cmd/dev server`。画面を vite の開発用サーバーから配り、aibow-server を `go run` で動かす)・exe を作る(`build`。画面をビルドしてから `go build`)スクリプト(0021)。画面のビルドを忘れて古い画面が埋め込まれる、をなくす。ルートのモジュールに入れている |
+| `cli/` | aibow-cli の中身(`cli` パッケージ。0071)。引数(`claude -p` にそろえる)・ツールの名前の読み替え・つなぎ先と鍵・会話の仕組みの組み立て・出力の形。画面のアプリのサーバーモードから画面を外した形で、ツールの扱いはその回だけの決まり(`aibow.FixedTools`)で渡す |
+| `_cmd/aibow-cli/` | コマンドラインから非対話でエージェントを動かす exe(0071)。引数を読んでログを組み、`cli.Run` を呼ぶだけ。ルートのモジュールに入れている |
 | `_cmd/aibow-mcp/` | MCP のサーバーの exe(標準入出力)。引数を読んで `mcp/server` を起動するだけ。ルートのモジュールに入れている(Wails を使わないため) |
 | `.github/` | GitHub Actions(main への PR のマージで版を上げてタグを打つ `versionup.yml`・タグの push で3つの OS の zip からリリースの下書きを作る `release.yml`)と、CI が使う Go と Wails の版(`variables`)。仕組みは [_docs/deploy.md](_docs/deploy.md) |
 | `_docs/` | 仕組みごとの説明(下の表)と、機能の仕様(`_docs/features/`)。利用者向けの手順は `setup.md`(準備と起動)・`usage.md`(使い方と設定)・`structure.md`(構成とファイル) |
