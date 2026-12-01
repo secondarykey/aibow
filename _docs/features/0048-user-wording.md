@@ -102,7 +102,7 @@ aibow の文は、書いた人(作る側)が「中で何が起きたか」を説
 - 「ブラウザの会話」:`_cmd/aibow-server/browser.go` のログ、`AdminView.tsx:33`、`ServerTools.tsx:136`
 - 「係」:`config/mcp.go:498`
 
-## やらないこと
+## 今回は入れないこと
 
 - 画面のラベル・ボタン・確認の文の見直し(洗い出しで問題がなかった)
 - Info / Debug のログ、ツールの説明と結果、API を呼ぶ人向けの断り、`_cmd/dev` の出力(決定事項 2)

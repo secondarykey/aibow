@@ -81,7 +81,7 @@
 15. **ルールの順番を変えない**。今の上から順に切るだけで、ルールをほかのファイルへ寄せ集めない。`main.tsx` で今と同じ順に import する
     (ボタンの共通のルールのように場所に合わないものがあっても、順番が変わるので動かさない。気になったら「経過」に書く)
 
-## やらないこと(先回りしない)
+## 今回は入れないこと(先回りしない)
 
 - `conversation.go`・`agent.go`・`profile.go`・`compact.go`・`format/gemma4.go`・`_cmd/aibow-server/main.go` の `run` を分ける(1つのテーマでまとまっていて読める。分けるとしても agent.go の「ツールの結果を会話の上限に収める」部分(`cutToFit` など)を別のファイルにする程度で、今回はしない)
 - `ConversationList`・`UserSettings`・`ProfileSettings`・`ChatView` を分ける(もう小さな部品に分かれている)

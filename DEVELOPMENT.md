@@ -236,6 +236,6 @@ AIBOW_LLAMA_LOG=1 wails3 dev 2>&1 | tee aibow.log
 | [TODO.md](TODO.md) | 残っている課題(入口) |
 | [_docs/structure.md](_docs/structure.md) | 全体の構成とファイルの役割 |
 | [_docs/](_docs/) | 仕組みごとの説明(エンジン・会話・compact・ツール・MCP・API・画面など) |
-| [_docs/features/](_docs/features/) | 機能ごとの仕様(決めたこと・やらないこと・経過) |
+| [_docs/features/](_docs/features/) | 機能ごとの仕様(決めたこと・今回は入れないこと・経過) |
 | [_docs/testing.md](_docs/testing.md) | アプリを起動して確かめる手順 |
 | [_docs/tuning.md](_docs/tuning.md) | パラメータの調整と、実際に動かして分かったこと |

@@ -228,7 +228,7 @@ func toPrompt(req chatRequest, think bool) (format.Prompt, error) {
 			return format.Prompt{}, fmt.Errorf("messages[%d]: %w", i, err)
 		}
 		if len(images) > 0 && m.Role != "user" {
-			// 公式テンプレートは system の画像をエラーにする。ツールの結果の画像は、まだ扱わない(0030 の「やらないこと」)
+			// 公式テンプレートは system の画像をエラーにする。ツールの結果の画像は、まだ扱わない(0030 の「今回は入れないこと」)
 			return format.Prompt{}, fmt.Errorf("messages[%d]: 画像を付けられるのは user の発言だけです", i)
 		}
 		switch m.Role {
