@@ -30,9 +30,12 @@ type fakeGen struct {
 }
 
 func (g *fakeGen) Generate(_ context.Context, p format.Prompt, _ engine.GenerateOptions,
-	_ func(string), _, onContent func(string)) (format.Output, engine.GenerateStats, error) {
+	_ func(string), onThinking, onContent func(string)) (format.Output, engine.GenerateStats, error) {
 	g.prompts = append(g.prompts, p)
 	out := g.replies[min(len(g.prompts), len(g.replies))-1]
+	if out.Thinking != "" {
+		onThinking(out.Thinking)
+	}
 	if out.Content != "" {
 		onContent(out.Content)
 	}
@@ -68,6 +71,8 @@ type harness struct {
 	gen   *fakeGen
 	cwd   string
 	stdin string
+	// stderrTerminal は、標準エラーを端末として動かすか(待っている間の様子を出す)
+	stderrTerminal bool
 }
 
 func newHarness(t *testing.T, replies ...format.Output) *harness {
@@ -100,7 +105,8 @@ func (h *harness) run(t *testing.T, argv ...string) (int, string, string) {
 	if err != nil {
 		return env.fail(err), out.String(), errb.String()
 	}
-	code := run(h.ctx, a, env, deps{gen: h.gen, store: h.st})
+	env.StderrTerminal = h.stderrTerminal
+	code := run(h.ctx, a, env, deps{gen: h.gen, store: h.st, server: "http://127.0.0.1:8089"})
 	return code, out.String(), errb.String()
 }
 
@@ -370,5 +376,27 @@ func TestAppendSystemPromptOnce(t *testing.T) {
 	s2, changed2, _ := overrideSettings(s1, a, deps{})
 	if !changed || changed2 || s2.System != "既定\n\nメモ帳から呼んでいます" {
 		t.Errorf("%v %v %q", changed, changed2, s2.System)
+	}
+}
+
+// 標準エラーが端末なら、待っている間の様子を段ごとに1行ずつ出す。標準出力は答えだけ
+func TestRunProgress(t *testing.T) {
+	h := newHarness(t,
+		format.Output{Thinking: "時計を見る", ToolCalls: []format.ToolCall{call("get_current_time")}},
+		format.Output{Thinking: "答える", Content: "昼です"})
+	h.stderrTerminal = true
+	code, out, errs := h.run(t, "-p", "今何時?", "--allowedTools", "get_current_time")
+	if code != ExitOK || out != "昼です\n" {
+		t.Fatalf("code=%d out=%q", code, out)
+	}
+	want := []string{
+		"aibow-server(http://127.0.0.1:8089)に送りました。返事を待っています…",
+		"考えています…",
+		"ツール get_current_time を実行しています…",
+		"考えています…",
+		"答えを書いています…",
+	}
+	if got := strings.Split(strings.TrimSpace(errs), "\n"); !slices.Equal(got, want) {
+		t.Errorf("様子: %q", got)
 	}
 }

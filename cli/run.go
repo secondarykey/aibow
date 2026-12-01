@@ -27,6 +27,8 @@ type deps struct {
 	store  aibow.Store
 	// models は、--model の名前から使えるモデルを探すための一覧(nil なら名前をそのまま ID として使う)
 	models func() ([]models.Entry, error)
+	// server はつなぎ先(待っている間の様子に出す。空なら出さない)
+	server string
 }
 
 // Run は aibow-cli を1回動かし、終了コードを返す。
@@ -39,6 +41,11 @@ func Run(ctx context.Context, a Args, env Env) int {
 		fmt.Fprintln(env.Stdout, "aibow-cli", env.Version)
 		return ExitOK
 	}
+	if a.NoArgs && env.StdinTerminal {
+		// 端末から引数なしで起動した:標準入力は待たず、使い方を出す(起動してから打ち込む使い方はしない。prompt.go)
+		fmt.Fprint(env.Stderr, Usage)
+		return ExitUsage
+	}
 	t, err := resolveServer(a, env)
 	if err != nil {
 		return env.fail(err)
@@ -48,7 +55,7 @@ func Run(ctx context.Context, a Args, env Env) int {
 		return env.fail(err)
 	}
 	// 生成の係は、サーバーモードの画面のアプリと同じく api/client そのもの(決定事項 17)
-	d := deps{gen: c, loader: c, store: remote.New(c), models: func() ([]models.Entry, error) {
+	d := deps{gen: c, loader: c, store: remote.New(c), server: c.URL(), models: func() ([]models.Entry, error) {
 		l, err := c.Models()
 		return l.Models, err
 	}}
@@ -124,7 +131,10 @@ func run(ctx context.Context, a Args, env Env, d deps) int {
 		return env.fail(err)
 	}
 	out := newOutput(a, env.Stdout)
+	prog := newProgress(env)
+	prog.started(d.server)
 	cs.Send(ctx, conv.ID, prompt, nil, func(ev aibow.ChatEvent) {
+		prog.event(ev)
 		if ev.Type == "confirm" && ev.Confirm != nil {
 			// 見せるツールは全部「確認しない」なので来ないはず。来たら断って続ける(聞いても答える人がいない。決定事項 8)
 			log.Warnf("ツール %s の確認を求められたので、断りました(非対話のため)", ev.Confirm.Call.Name)

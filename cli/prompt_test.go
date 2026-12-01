@@ -3,18 +3,14 @@ package cli
 import (
 	"bytes"
 	"io"
-	"strings"
 	"testing"
-	"time"
 )
 
-// 標準入力が端末のままで依頼の文が無ければ、待たずに引数の誤りで終わる(読まない)
+// 標準入力が端末のままで依頼の文が無ければ、待たずに引数の誤りで終わる(標準入力は読まない)
 func TestPromptFromTerminal(t *testing.T) {
-	r := &blockReader{ch: make(chan string)}
-	var errb bytes.Buffer
+	r := &spyReader{}
 	a, _ := Parse([]string{"-p"})
-	_, err := readPrompt(a, Env{Stdin: r, Stderr: &errb, StdinTerminal: true})
-	if !IsUsage(err) || r.read {
+	if _, err := readPrompt(a, Env{Stdin: r, StdinTerminal: true}); !IsUsage(err) || r.read {
 		t.Errorf("err=%v read=%v", err, r.read)
 	}
 	// -p <文> があれば、端末でも標準入力は見ない
@@ -24,50 +20,33 @@ func TestPromptFromTerminal(t *testing.T) {
 	}
 }
 
-// 標準入力からしばらく何も届かなければ、待っていることを標準エラーに1行出す。すぐ届けば出さない
-func TestPromptWaitHint(t *testing.T) {
-	old := stdinHintAfter
-	stdinHintAfter = 20 * time.Millisecond
-	defer func() { stdinHintAfter = old }()
-	a, _ := Parse([]string{"-p"})
-
-	r := &blockReader{ch: make(chan string)}
-	go func() {
-		time.Sleep(100 * time.Millisecond)
-		r.ch <- "遅い依頼"
-		close(r.ch)
-	}()
-	var errb bytes.Buffer
-	text, err := readPrompt(a, Env{Stdin: r, Stderr: &errb})
-	if err != nil || text != "遅い依頼" || !strings.Contains(errb.String(), "待っています") || strings.Count(errb.String(), "\n") != 1 {
-		t.Errorf("%q %v stderr=%q", text, err, errb.String())
-	}
-
-	errb.Reset()
-	text, err = readPrompt(a, Env{Stdin: strings.NewReader("すぐの依頼"), Stderr: &errb})
-	time.Sleep(50 * time.Millisecond) // 知らせが遅れて出ないことも見る
-	if err != nil || text != "すぐの依頼" || errb.Len() != 0 {
-		t.Errorf("%q %v stderr=%q", text, err, errb.String())
+// 引数が何も無く、端末から起動したときは、使い方を標準エラーに出して 2 で終わる
+func TestRunNoArgsOnTerminal(t *testing.T) {
+	a, _ := Parse(nil)
+	var out, errb bytes.Buffer
+	code := Run(t.Context(), a, Env{Stdin: &spyReader{}, Stdout: &out, Stderr: &errb, StdinTerminal: true})
+	if code != ExitUsage || out.Len() != 0 || !bytes.Contains(errb.Bytes(), []byte("使い方: aibow-cli")) {
+		t.Errorf("code=%d out=%q err=%q", code, out.String(), errb.String())
 	}
 }
 
-// blockReader は、ch に文が来るまで Read で待つ標準入力の代わり(閉じたら終わり)。
-type blockReader struct {
-	ch   chan string
-	read bool
-	rest string
-}
-
-func (b *blockReader) Read(p []byte) (int, error) {
-	b.read = true
-	if b.rest == "" {
-		s, ok := <-b.ch
-		if !ok {
-			return 0, io.EOF
+// mintty(Git Bash)の端末のパイプの名前
+func TestPtyPipeName(t *testing.T) {
+	for name, want := range map[string]bool{
+		`\msys-1888ae32e00d56aa-pty0-from-master`:   true,
+		`\cygwin-e022582115c10879-pty3-to-master`:   true,
+		`\msys-1888ae32e00d56aa-pty0-to-master-nat`: false,
+		`\Device\NamedPipe\something`:               false,
+	} {
+		if got := isPtyPipeName(name); got != want {
+			t.Errorf("%s: %v", name, got)
 		}
-		b.rest = s
 	}
-	n := copy(p, b.rest)
-	b.rest = b.rest[n:]
-	return n, nil
+}
+
+type spyReader struct{ read bool }
+
+func (s *spyReader) Read([]byte) (int, error) {
+	s.read = true
+	return 0, io.EOF
 }

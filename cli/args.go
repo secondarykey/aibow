@@ -59,6 +59,8 @@ type Args struct {
 	Version    bool
 	Help       bool
 	NoSave     bool
+	// NoArgs は引数が1つも無かったか(端末から起動したら、使い方を出して終える。prompt.go)
+	NoArgs bool
 	// Resume は --resume で続ける会話の ID(書かなければゼロ)
 	Resume uuid.UUID
 }
@@ -91,7 +93,7 @@ var valueFlags = map[string]bool{
 // 標準の flag パッケージを使わないのは、`claude -p <文> --mcp-config …` のように、文のあとにも引数が続く形を読むため
 // (flag は名前の無い引数が来たところで読むのをやめる)。また、-p の後ろの文は省けて、そのときは標準入力から読む。
 func Parse(argv []string) (Args, error) {
-	a := Args{OutputFormat: FormatText}
+	a := Args{OutputFormat: FormatText, NoArgs: len(argv) == 0}
 	var positional []string
 	for i := 0; i < len(argv); i++ {
 		arg := argv[i]

@@ -156,6 +156,8 @@ type Env struct {
 	// StdinTerminal は、標準入力が端末のままか(パイプやファイルでつないでいない。main が os.Stdin から決める)。
 	// そのとき依頼の文が無ければ、待たずに終える(prompt.go)
 	StdinTerminal bool
+	// StderrTerminal は、標準エラーが端末か(人が見ている)。そのときだけ、返事を待っている間の様子を出す(progress.go)
+	StderrTerminal bool
 	// Getenv は環境変数を読む(nil なら os.Getenv)
 	Getenv func(string) string
 	// SettingsPath・ConnPath は、画面のアプリの settings.json・connection.json(つなぎ先を決めるのに読むだけ。書かない)

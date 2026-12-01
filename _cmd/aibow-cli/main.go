@@ -29,9 +29,10 @@ func run() int {
 	var env config.Env
 	e := cli.Env{
 		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, StdinTerminal: cli.IsTerminal(os.Stdin),
-		SettingsPath: env.String("AIBOW_SETTINGS", configFile("settings.json")),
-		ConnPath:     env.String("AIBOW_CONNECTION", configFile("connection.json")),
-		Version:      appversion.Version(),
+		StderrTerminal: cli.IsTerminal(os.Stderr),
+		SettingsPath:   env.String("AIBOW_SETTINGS", configFile("settings.json")),
+		ConnPath:       env.String("AIBOW_CONNECTION", configFile("connection.json")),
+		Version:        appversion.Version(),
 	}
 	if wd, err := os.Getwd(); err == nil {
 		e.Cwd = wd
