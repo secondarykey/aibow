@@ -30,7 +30,7 @@ func TestFixedTools(t *testing.T) {
 	}
 	g := &fakeGen{replies: []fakeReply{
 		{toolCalls: []format.ToolCall{toolCall("remote_list", "paths", `["a"]`)}},
-		{toolCalls: []format.ToolCall{toolCall("edit_file", "path", "memo.txt", "old_text", "メモ", "new_text", "書いた")}}, // 見せていないツール
+		{toolCalls: []format.ToolCall{toolCall("edit_file", "path", "memo.txt", "old_string", "メモ", "new_string", "書いた")}}, // 見せていないツール
 		{toolCalls: []format.ToolCall{toolCall("read_file", "path", "memo.txt")}},
 		{content: "読みました"},
 	}}
