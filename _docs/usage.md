@@ -807,7 +807,7 @@ aibow-cli -p "<依頼>" --mcp-config mcp.json --strict-mcp-config --allowedTools
 |---|---|
 | `-p <文>` | 依頼の文(`-p` は省けます)。文が無いか `-` なら標準入力から読みます(長い依頼・改行を含む依頼。`echo 依頼 \| aibow-cli` や `aibow-cli -p - < 依頼.txt`)。標準入力から読むのはパイプかファイルでつないだときだけで、端末から起動して打ち込むことはできません(端末で文が無ければ待たずに終わり、引数が何も無ければ使い方を出します。Git Bash も同じ) |
 | `--mcp-config <パス>` | 使う MCP のサーバー。形は `mcp.json` と同じ `{"mcpServers": {...}}`(Claude Code の `--mcp-config` のファイルをそのまま渡せます)。何回も書けば全部を足します。渡したファイルのサーバーだけを使い、アプリの `mcp.json` は読みません(`--strict-mcp-config` はいつも効いているので、書いても書かなくても同じです) |
-| `--allowedTools <名前,…>` | 確認せずに使うツール(`--allowed-tools` も同じ。`,` か空白で区切ります)。書いたツールだけをモデルに見せます。名前は aibow のツールの名前(`read_file`・`edit_file` など)・MCP のサーバーの名前(そのサーバーのツール全部)・`<サーバー>__<ツール>`。Claude Code の名前も読み替えます(`mcp__<サーバー>`・`mcp__<サーバー>__<ツール>`・`Read`→`read_file`・`Grep`→`search_files`・`Glob`→`list_files`・`Edit`→`edit_file`・`Write`→`write_file`・`Bash`→`run_command`)。読み替えられない名前は、標準エラーに書いて飛ばします。書かなければ、組み込みの読むだけのツールだけを使います |
+| `--allowedTools <名前,…>` | 確認せずに使うツール(`--allowed-tools` も同じ。`,` か空白で区切ります)。書いたツールだけをモデルに見せます。名前は aibow のツールの名前(`read_file`・`edit_file` など)・MCP のサーバーの名前(そのサーバーのツール全部)・`<サーバー>__<ツール>`。Claude Code の名前も読み替えます(`mcp__<サーバー>`・`mcp__<サーバー>__<ツール>`・`Read`→`read_file`・`Grep`→`search_files`・`Glob`→`list_files`・`Edit`→`edit_file`・`Write`→`write_file`・`Bash`→`run_command`)。読み替えられない名前は、標準エラーに書いて飛ばします。書かなければ、組み込みの読むだけのツールだけを使います(下の「使えるツール」) |
 | `--add-dir <パス>` | ファイルのツールで扱うフォルダ(`--add-dir=<パス>` も同じ。何回も書けます。最初のものがメイン)。`--allowedTools` に書き換えるツール(`edit_file`・`write_file`)があれば書け、無ければ読むだけです。書かなければ、今いるフォルダを読むだけで扱います |
 | `--output-format <形>` | `text`(既定。最後の答えだけ)・`json`(終わったときに1つの JSON)・`stream-json`(途中経過を1行1つの JSON で、最後に結果の行) |
 | `--server <URL>` | つなぐ aibow-server(下の「つなぎ先と鍵」) |
@@ -829,6 +829,20 @@ aibow-cli -p "<依頼>" --mcp-config mcp.json --strict-mcp-config --allowedTools
 - 非対話なので、ツールの実行の前に確かめることはしません。`--allowedTools` に書いたツールは確かめずに実行し、書いていないツールはモデルに見せません
 - ログは `%APPDATA%\aibow\logs\aibow-cli_<日付>.log`(`AIBOW_LOG_DIR` で変えられます)に書きます。標準出力には答え(か JSON)だけを書きます
 - 端末から動かしたときは、返事を待っている間の様子(「返事を待っています…」「考えています…」「ツール X を実行しています…」「答えを書いています…」など)を標準エラーに1行ずつ出します。ほかのアプリから呼んで標準エラーをパイプで受けるときは出ません
+
+### 使えるツール
+
+`--allowedTools` に書けるのは、画面のアプリと同じ組み込みのツール(上の「[ツール呼び出し](#ツール呼び出し)」の表)と、`--mcp-config` で渡した MCP のサーバーのツールです。
+画面のアプリで実行前に確かめるツールは、確かめる人がいないので、既定では使いません。
+
+| ツール | `--allowedTools` を書かないとき | 書いたとき |
+|---|---|---|
+| `get_current_time`・`calculate`・`list_files`・`read_file`・`search_files`・`update_plan`・`git_status`・`git_diff` | 使う(Git のツールは、フォルダが Git のリポジトリのときだけ) | 書いたものだけ使う |
+| `write_file`・`edit_file`・`run_command`・`fetch_url` | 使わない | 書いたものだけ使う |
+| MCP のサーバーのツール | 使わない | 書いたものだけ使う |
+
+`--allowedTools` を書くと、既定で使うツールも、書かなければ使わなくなります(`claude -p` と同じ)。
+たとえば `--allowedTools edit_file` だけではファイルを読めないので、直させるときは `--allowedTools read_file,edit_file` のように読むツールも並べてください。
 
 ### つなぎ先と鍵
 
