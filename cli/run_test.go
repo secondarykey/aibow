@@ -442,3 +442,18 @@ func TestRunContinue(t *testing.T) {
 		}
 	}
 }
+
+// aibow-cli で作った会話には印が付く(0074)。続けても印はそのまま
+func TestRunOrigin(t *testing.T) {
+	h := newHarness(t, format.Output{Content: "はい"})
+	if code, _, errs := h.run(t, "-p", "はじめ", "-c"); code != ExitOK {
+		t.Fatalf("code=%d err=%q", code, errs)
+	}
+	if code, _, errs := h.run(t, "-p", "つづき", "-c"); code != ExitOK {
+		t.Fatalf("code=%d err=%q", code, errs)
+	}
+	list := h.conversations(t)
+	if len(list) != 1 || list[0].Origin != aibow.OriginCLI {
+		t.Errorf("会話 = %+v", list)
+	}
+}

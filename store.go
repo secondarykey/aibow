@@ -123,6 +123,10 @@ type Store interface {
 	SetUserSetting(ctx context.Context, key, value string) error
 }
 
+// OriginCLI は、aibow-cli で作った会話の Conversation.Origin(0074)。
+// aibow-cli はツール・MCP のサーバー・フォルダをその回の引数で決めるので、画面で開いても同じツールでは続かない。画面はそれを印で知らせる
+const OriginCLI = "aibow-cli"
+
 // ErrNotFound は、指定した会話が保存先に無いときのエラー。
 var ErrNotFound = errors.New("会話が見つかりません(削除された可能性があります)")
 
@@ -136,6 +140,8 @@ type Conversation struct {
 	ProfileID uuid.UUID `json:"profile_id"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Origin は、どこで作った会話か(0074)。空はアプリ・ブラウザ、OriginCLI は aibow-cli。作るときにだけ書き、UpdateConversation では変わらない
+	Origin string `json:"origin,omitempty"`
 	// 共有(0018 の 11-2)。Share は共有の範囲(ShareNone 非公開 / ShareAll 全員 / ShareUsers 指定した人。プロファイルと同じ値)、
 	// ShareWith は相手の名前(会話1つを読んだときだけ入る)。変えるのは SetConversationShare(UpdateConversation では変わらない)
 	Share     string   `json:"share,omitempty"`

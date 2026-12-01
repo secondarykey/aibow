@@ -136,6 +136,8 @@ type Conversations struct {
 
 	// fixed は、その回だけのツールの決まり(aibow-cli。SetFixedTools。0071)。nil なら会話の設定で決める
 	fixed *FixedTools
+	// origin は、ここで新しく作る会話の出どころ(Conversation.Origin。0074)。空はアプリ・ブラウザ。aibow-cli は OriginCLI にする(SetOrigin)
+	origin string
 }
 
 // pendingConfirm は答えを待っている確認1つ。
@@ -421,6 +423,12 @@ func (cs *Conversations) Create(ctx context.Context, settings *ConversationSetti
 	return cs.CreateIn(ctx, uuid.UUID{}, settings)
 }
 
+// SetOrigin は、ここで新しく作る会話の出どころを決める(0074。aibow-cli が OriginCLI で呼ぶ)。
+// 続ける会話・複製した会話には効かない(出どころは作った側で決まる。決定事項 5)
+func (cs *Conversations) SetOrigin(origin string) {
+	cs.origin = origin
+}
+
 // CreateIn は、プロファイル profileID から新しい会話を作る(空なら新しい会話で最初に選ばれるプロファイル)。
 // 新しい会話の画面でプロファイルを選んだとき。しまったプロファイルからは作れない。ほかは Create と同じ。
 // CopyShared は、ほかの人の会話(共有された・管理者として読んだ)を写して、自分の会話にする(0018 の決定事項 2・26)。
@@ -514,6 +522,7 @@ func (cs *Conversations) CreateIn(ctx context.Context, profileID uuid.UUID, sett
 		ProfileID: p.ID,
 		CreatedAt: now,
 		UpdatedAt: now,
+		Origin:    cs.origin,
 	}
 	if err := cs.store.CreateConversation(ctx, c); err != nil {
 		return Conversation{}, fmt.Errorf("会話を作れません: %w", err)

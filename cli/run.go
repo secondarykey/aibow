@@ -119,6 +119,8 @@ func run(ctx context.Context, a Args, env Env, d deps) int {
 		cs.SetModelLoader(d.loader)
 	}
 	cs.SetFixedTools(&aibow.FixedTools{Folders: dirs, Servers: servers, Policy: rules.policy})
+	// 作った会話に aibow-cli の印を付ける(0074)。ツールはその回の引数で決めるので、画面で開いても同じには続かないことを画面が知らせる
+	cs.SetOrigin(aibow.OriginCLI)
 	logTools(dirs, servers, rules)
 	notes, err = cs.PrepareProfiles(ctx)
 	if err != nil {

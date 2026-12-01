@@ -13,7 +13,7 @@
 | `app/` | App のための部分(0070)。`useScreenErrors`(画面のエラーを設定などの画面に出すか会話の表示に出すか)・`useStartup`(起動の読み込みと、いつ読み直すか:aibow-server に戻った・知らせをつなぎ直した・ウィンドウに戻った・モデルが変わった・返事を書き終えた。最後に開いていた会話を覚える)・`useSharedConversations`(ほかの人の会話の一覧と、読んでいる会話・複製・非アクティブ)・`useViews`(会話の場所に何を出すか(設定・管理・会話の設定・worktree の差分)と、その切り替え。会話を選ぶ・「+ 新規」も)・`useListPanel`(会話の一覧の開け閉め・狭いときに重ねて出す・幅・F2 で名前を変える)・`useToolContext`(MCP のサーバー・ワークスペースと、開いている会話のツールが動く場所)・`useConversationNotices`(見ていない会話の様子のトースト)。一覧は `useViews` の `offChat` で出方が変わり、`useViews` の切り替えは一覧の `closeOverlay` を呼ぶので、App は `useViews` を先に呼び、`closeOverlay` は押したときに一覧から読む |
 | `useModels.ts` / `useConversations.ts` / `useChat.ts` / `useAppSettings.ts` | Go とのやり取り。`useChat` の送信(`run`)は始める → 待つ → 片付けるだけで、1回の送信で届く chat イベントの処理は `chatEvents.ts`(1回の送信の間だけ使う値 `RunState` と `applyEvent`。0070) |
 | `transcript.ts` | 会話の表示(吹き出し・ツールのカード・エラー・区切り)の持ち方。保存された発言から表示を作る |
-| `components/` | 表示。削除の形は `DeleteButton`(0050。下の「ボタンの言葉と見た目」)。`ConversationList` / `Splitter` / `TitleBar` / `ChatView` / `ToolCard` / `ChatInput`(入力欄とその上の帯・下のモデルの選択とメーター。0070)/ `Composer` / `WorkspaceBar` / `WorkspaceSettings` / `ModelBar` / `Meter` / `NewChat` / `SettingsView` / `ConversationSettingsView` / `ConversationSettingsForm` / `ScopeNote`(効く範囲の帯。0063)/ `ProfileSettings` / `ProfileTools` / `ConversationTools` / `ConfirmChip` / `CopyButton` など。返事の中身は [rendering.md](rendering.md) |
+| `components/` | 表示。削除の形は `DeleteButton`(0050。下の「ボタンの言葉と見た目」)。`ConversationList` / `Splitter` / `TitleBar` / `ChatView` / `ToolCard` / `ChatInput`(入力欄とその上の帯・下のモデルの選択とメーター。0070)/ `Composer` / `WorkspaceBar` / `OriginNote`(aibow-cli で作った会話の印。0074)/ `WorkspaceSettings` / `ModelBar` / `Meter` / `NewChat` / `SettingsView` / `ConversationSettingsView` / `ConversationSettingsForm` / `ScopeNote`(効く範囲の帯。0063)/ `ProfileSettings` / `ProfileTools` / `ConversationTools` / `ConfirmChip` / `CopyButton` など。返事の中身は [rendering.md](rendering.md) |
 | `styles/` | 画面の CSS(0070 で `style.css` を分けた)。`main.tsx` が import する順が、分ける前の上からの順:`base.css`(明るさの色・スクロールバー・全体の配置・タイトルバー・入力欄の下のモデルとメーター・ボタンの共通の形)→ `chat.css`(会話の表示)→ `list.css`(会話の一覧)→ `settings.css`(設定・管理・会話の設定の画面)→ `composer.css`(入力欄とその上の帯・worktree の差分・トースト)→ `profile.css`(プロファイル)→ `login-share.css`(ログイン・起動し直しての画面・共有)。同じ強さのルールは後に書いたものが勝つので、順を変えない・ルールをほかのファイルへ寄せない |
 | `stored.ts` | 画面の見た目の好み(一覧の幅・一覧を開いているか・最後に開いていた会話・一覧の並べ方)を localStorage に覚える |
 | `conversationGroups.ts` | 会話の一覧の並べ方(新しい順 / ワークスペースごと。0038)。まとめ方の計算と、並べ方・畳んだまとまりを一覧の部品の外に1つだけ持つ係([下](#会話の一覧)) |
@@ -664,6 +664,9 @@ aibow-server が `http://127.0.0.1:8089/` で、デスクトップのアプリ�
     確定のボタン「共有(n人)」/「配布(n人)」(グループはそのときのメンバーに広げて数え、自分は数えない)・「キャンセル」(今の共有に戻す)。確定するまで保存しない(決定事項 8)
   - 相手を全員外すと「相手がいないので、非公開になります。」で「非公開にする」。新しく「指定した人」にしてだれも選んでいなければ確定できない(決定事項 7・11)
   - 候補は全員の名前とグループを一度に取って画面で絞る(`ChatService.Directory`。サーバーで探す API は作らない。決定事項 13)
+- **aibow-cli で作った会話**(0074):名前の右に端末のアイコン(`LuSquareTerminal`。共有のアイコンの左)を薄く出し、マウスを乗せると「aibow-cli で作った会話」。
+  開くと、入力欄の上(ワークスペースとこの会話のツールの並び)にも同じアイコンと「aibow-cli」を押せない形で出す(`OriginNote.tsx`)。
+  マウスを乗せた説明は「aibow-cli で作った会話です。ツール・MCP のサーバー・フォルダは aibow-cli を呼んだときの引数で決めていたので、ここではこの会話のツール(プロファイルの設定)で続きます」
 - **共有された会話**(0055):自分の会話と同じ一覧に、更新の新しい順で混ぜる(別の欄にしない。全件を出す)。名前の右に、自分が共有した会話と同じ共有のアイコン(`LuShare2`)を強調の色で出し、
   その右に持ち主の表示名を薄く添える(名前が長ければ名前のほうを省く)。名前の変更・削除・生成中などの印は出さない。ウィンドウに戻ったときに取り直す。ログインしていないときは取らない。
   マウスを乗せた説明は「見積もり(佐藤 花子(sato) の会話。営業 グループに共有。読むだけ)」。ワークスペースごとの並べ方では「ワークスペースなし」に入れる(ワークスペースは自分の PC のもの)。

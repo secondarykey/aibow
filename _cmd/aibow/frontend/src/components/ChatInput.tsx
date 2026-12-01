@@ -1,4 +1,4 @@
-// ChatInput.tsx: 入力欄と、その上の帯(ワークスペース・worktree・この会話のツール)と、下のモデルの選択・メーター(App.tsx から出した。0070)。
+// ChatInput.tsx: 入力欄と、その上の帯(ワークスペース・worktree・aibow-cli で作った会話の印・この会話のツール)と、下のモデルの選択・メーター(App.tsx から出した。0070)。
 // チャットの画面では下に、新しい会話の画面では真ん中に出す。
 import type { Dispatch, SetStateAction } from "react";
 import { LuSettings } from "react-icons/lu";
@@ -14,6 +14,7 @@ import type { Worktree } from "../worktree";
 import { Composer } from "./Composer";
 import { Meter } from "./Meter";
 import { ModelBar } from "./ModelBar";
+import { CLI_ORIGIN, OriginNote } from "./OriginNote";
 import { ToolBar } from "./ToolBar";
 import { BrowserOnlyFolderNote, FolderBar, WorkspaceBar } from "./WorkspaceBar";
 import { WorktreeBar } from "./WorktreeBar";
@@ -93,6 +94,7 @@ export function ChatInput(p: Props) {
               />
             )}
             {browserOnlyWorkspace && <BrowserOnlyFolderNote name={browserOnlyWorkspace} />}
+            {convs.current?.conversation.origin === CLI_ORIGIN && <OriginNote />}
             {!isBrowser && !serverWorkspace && settings.workspace && worktree.state && (
               <WorktreeBar
                 state={worktree.state}

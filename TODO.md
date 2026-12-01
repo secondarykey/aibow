@@ -81,3 +81,4 @@ C(0040)と I(0028)は OK / NG を決めずに**確認済み扱い**にした(再
 | ⬜ | 大きなソースを分けた(0070):いつもの使い方で画面を触って、前と変わりが無い(見た目・送信・設定の画面の開け閉め・一覧) | [0070-split-large-sources.md](_docs/features/0070-split-large-sources.md) の完了の条件 6 |
 | ⬜ | 本文で探す(古い版との組み合わせ):新しいアプリを古い aibow-server につなぐと、一覧の「本文に当たった会話」に「この aibow-server では本文を探せません(更新すると探せます)」と出る(テストだけで、画面では見ていない) | [0072-search-messages.md](_docs/features/0072-search-messages.md) の完了の条件 3 |
 | ⬜ | 画面のアプリを `--db D:/tmp/x/aibow.db --log-dir D:/tmp/x/logs` を付けて起動すると、その DB とログのフォルダを使う。知らない引数(`--nope`)を付けると、ウィンドウとログに理由が出る | [0073-startup-args.md](_docs/features/0073-startup-args.md) の完了の条件 1・2 |
+| ⬜ | 新しい aibow-server につないだ aibow-cli で会話を作ると、アプリ(サーバーモード)とブラウザの一覧で名前の右に端末のアイコンが出て、開くと入力欄の上にも出る。ほかの会話には出ない | [0074-cli-origin-mark.md](_docs/features/0074-cli-origin-mark.md) の完了の条件 1〜3 |
