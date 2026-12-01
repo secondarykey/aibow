@@ -805,7 +805,7 @@ aibow-cli -p "<依頼>" --mcp-config mcp.json --strict-mcp-config --allowedTools
 
 | 引数 | 意味 |
 |---|---|
-| `-p <文>` | 依頼の文。`-p` だけか `-p -` なら標準入力から読みます(長い依頼・改行を含む依頼) |
+| `-p <文>` | 依頼の文(`-p` は省けます)。文が無いか `-` なら標準入力から読みます(長い依頼・改行を含む依頼。`echo 依頼 \| aibow-cli` や `aibow-cli -p - < 依頼.txt`)。端末から起動して文も無いときは、待たずにエラーで終わります。Git Bash では端末と見分けられないので、1秒たっても何も届かなければ、待っていることを標準エラーに出します(打ち終えたら Ctrl+D で送ります) |
 | `--mcp-config <パス>` | 使う MCP のサーバー。形は `mcp.json` と同じ `{"mcpServers": {...}}`(Claude Code の `--mcp-config` のファイルをそのまま渡せます)。何回も書けば全部を足します。渡したファイルのサーバーだけを使い、アプリの `mcp.json` は読みません(`--strict-mcp-config` はいつも効いているので、書いても書かなくても同じです) |
 | `--allowedTools <名前,…>` | 確認せずに使うツール(`--allowed-tools` も同じ。`,` か空白で区切ります)。書いたツールだけをモデルに見せます。名前は aibow のツールの名前(`read_file`・`edit_file` など)・MCP のサーバーの名前(そのサーバーのツール全部)・`<サーバー>__<ツール>`。Claude Code の名前も読み替えます(`mcp__<サーバー>`・`mcp__<サーバー>__<ツール>`・`Read`→`read_file`・`Grep`→`search_files`・`Glob`→`list_files`・`Edit`→`edit_file`・`Write`→`write_file`・`Bash`→`run_command`)。読み替えられない名前は、標準エラーに書いて飛ばします。書かなければ、組み込みの読むだけのツールだけを使います |
 | `--add-dir <パス>` | ファイルのツールで扱うフォルダ(`--add-dir=<パス>` も同じ。何回も書けます。最初のものがメイン)。`--allowedTools` に書き換えるツール(`edit_file`・`write_file`)があれば書け、無ければ読むだけです。書かなければ、今いるフォルダを読むだけで扱います |

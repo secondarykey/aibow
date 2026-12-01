@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -74,7 +73,7 @@ func oneLine(s string) string {
 var initialApp = ui.InitialAppSettings(ui.InitialValues{GPULayers: 999, PresencePenalty: 1.5, HistoryTokens: 8192, ReplyTokens: 8192})
 
 func run(ctx context.Context, a Args, env Env, d deps) int {
-	prompt, err := readPrompt(a, env.Stdin)
+	prompt, err := readPrompt(a, env)
 	if err != nil {
 		return env.fail(err)
 	}
@@ -142,25 +141,6 @@ func run(ctx context.Context, a Args, env Env, d deps) int {
 		out.result.ConversationID = conv.ID.String()
 	}
 	return out.finish(env)
-}
-
-// readPrompt は依頼の文。標準入力から読むときは最後まで読む。空ならエラー。
-func readPrompt(a Args, stdin io.Reader) (string, error) {
-	text := a.Prompt
-	if a.PromptStdin {
-		if stdin == nil {
-			return "", usagef("依頼の文がありません(-p <文> で渡すか、標準入力に書いてください)")
-		}
-		data, err := io.ReadAll(stdin)
-		if err != nil {
-			return "", fmt.Errorf("標準入力を読めません: %w", err)
-		}
-		text = string(data)
-	}
-	if strings.TrimSpace(text) == "" {
-		return "", usagef("依頼の文がありません(-p <文> で渡すか、標準入力に書いてください)")
-	}
-	return text, nil
 }
 
 // openConversation は、送る先の会話を決める。--resume ならその会話、無ければ新しい会話(--profile のプロファイルから)。
