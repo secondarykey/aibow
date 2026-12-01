@@ -159,7 +159,7 @@ type ServerConnection struct {
 	Mode string `json:"mode"`
 	// Source はつなぎ先をどこで決めたか("settings"・"env"・"screen"。アプリモードなら空)。"settings" と "env" は画面では変えられない
 	Source string `json:"source"`
-	// SourcePath は、手で書いたときに、どこに書いてあるか(settings.json のパスか環境変数の名前)
+	// SourcePath は、手で書いたときに、どこに書いてあるか(settings.json のパス・環境変数の名前・起動の引数の名前)
 	SourcePath string `json:"sourcePath"`
 	URL        string `json:"url"`
 	// Fingerprint は信頼した証明書のフィンガープリント(画面でつないだ自己署名の証明書のとき)
@@ -205,6 +205,8 @@ func (s *ChatService) ServerConnection() ServerConnection {
 		v.ServerVersion, v.MinAppVersion = cl.ServerVersion()
 	}
 	switch c.source {
+	case serverArgs:
+		v.SourcePath = "--server"
 	case serverSettings:
 		v.SourcePath = absPath(c.settingsPath)
 	case serverEnv:
@@ -421,6 +423,8 @@ func (s *ChatService) DisconnectServer() error {
 // editable は、画面でつなぎ先を変えてよいか(手で書いてあれば変えない)。
 func (c *connection) editable() error {
 	switch c.source {
+	case serverArgs:
+		return errors.New("つなぎ先は起動の引数 --server で決めてあるので、画面では変えられません。画面で決めるときは、--server を外して起動し直してください")
 	case serverSettings:
 		return fmt.Errorf("つなぎ先は settings.json(%s)の serverUrl に手で書いてあるので、画面では変えられません。画面で決めるときは、serverUrl を削除して起動し直してください", absPath(c.settingsPath))
 	case serverEnv:
@@ -461,6 +465,8 @@ func sameServer(a, b string) bool {
 // sourceLabel は、つなぎ先を決めた場所(ログに出す)。
 func sourceLabel(cfg appConfig) string {
 	switch cfg.serverSource {
+	case serverArgs:
+		return "起動の引数 --server"
 	case serverSettings:
 		return "settings.json " + absPath(cfg.settingsPath)
 	case serverEnv:

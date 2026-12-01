@@ -1,6 +1,6 @@
 package main
 
-// config.go: 起動時の設定を環境変数から読む部分。
+// config.go: 起動時の設定を、起動の引数と環境変数から読む部分(引数が強い。0073)。
 
 import (
 	"cmp"
@@ -59,12 +59,39 @@ type appConfig struct {
 	notices []string
 }
 
-func loadConfig() (appConfig, error) {
-	var env config.Env
+// startArgs は、環境変数の代わりに書ける起動の引数(0073 の決定事項 6)。
+// 鍵(AIBOW_SERVER_KEY)はプロセスの一覧から見えるので引数にしない。画面で変えられる4つの設定(会話の上限・返事の上限・GPU の層数・presence penalty)は、
+// 環境変数が「DB にまだ値が無いときの初期値」で、引数にすると「書いたのに効かない」が起きるので引数にしない(決定事項 2・3)。
+var startArgs = []config.StartArg{
+	{Name: "lib", Env: "AIBOW_LIB"},
+	{Name: "models-dir", Env: "AIBOW_MODELS_DIR"},
+	{Name: "model", Env: "AIBOW_MODEL"},
+	{Name: "image-max-tokens", Env: "AIBOW_IMAGE_MAX_TOKENS"},
+	{Name: "llama-log", Env: "AIBOW_LLAMA_LOG", Mark: true},
+	{Name: "db", Env: "AIBOW_DB"},
+	{Name: "settings", Env: "AIBOW_SETTINGS"},
+	{Name: "tools", Env: "AIBOW_TOOLS"},
+	{Name: "mcp", Env: "AIBOW_MCP"},
+	{Name: "window", Env: "AIBOW_WINDOW"},
+	{Name: "model-places", Env: "AIBOW_MODEL_PLACES"},
+	{Name: "connection", Env: "AIBOW_CONNECTION"},
+	{Name: "workspaces", Env: "AIBOW_WORKSPACES"},
+	{Name: "log-dir", Env: "AIBOW_LOG_DIR"},
+	{Name: "server", Env: "AIBOW_SERVER_URL"},
+	{Name: "server-cert", Env: "AIBOW_SERVER_CERT"},
+}
+
+// loadConfig は起動の設定を読む。強さの順は 起動の引数 > 環境変数 > 既定(0073)。
+// args は main が最初に読んだ起動の引数、argErr はその誤り(ほかの誤りとまとめて画面に出す)。
+func loadConfig(args config.StartArgs, argErr error) (appConfig, error) {
+	env := config.Env{Args: args}
+	if argErr != nil {
+		env.Add(argErr)
+	}
 	c := appConfig{
 		engine: engine.Config{
 			LibPath:  env.String("AIBOW_LIB", "lib"),
-			LlamaLog: os.Getenv("AIBOW_LLAMA_LOG") == "1",
+			LlamaLog: env.Lookup("AIBOW_LLAMA_LOG") == "1",
 			// 画像1枚のトークン数の上限(0030 の決定事項 22)
 			ImageMaxTokens: env.Int("AIBOW_IMAGE_MAX_TOKENS", engine.DefaultImageMaxTokens),
 		},
@@ -80,7 +107,7 @@ func loadConfig() (appConfig, error) {
 		placesPath:   env.String("AIBOW_MODEL_PLACES", configFile("model-places.json")),
 		connPath:     env.String("AIBOW_CONNECTION", configFile("connection.json")),
 		wsPath:       env.String("AIBOW_WORKSPACES", configFile("workspaces.json")),
-		initialModel: os.Getenv("AIBOW_MODEL"),
+		initialModel: env.Lookup("AIBOW_MODEL"),
 		// 既定のシステムプロンプトなど、環境変数で変えない初期値は ui にある(aibow-server のブラウザの会話と同じ既定にするため)
 		app: ui.InitialAppSettings(ui.InitialValues{
 			GPULayers:       env.Int("AIBOW_GPU_LAYERS", 999), // 999 = 全部 GPU に載せる
@@ -113,7 +140,7 @@ func loadConfig() (appConfig, error) {
 		env.Add(c.libMissing())
 	}
 	if c.dbPath == "" {
-		env.Add(errors.New("会話を保存する場所が決められません。AIBOW_DB で DB ファイルの場所を指定してください"))
+		env.Add(errors.New("会話を保存する場所が決められません。起動の引数 --db か環境変数 AIBOW_DB で DB ファイルの場所を指定してください"))
 	}
 	return c, env.Err()
 }
@@ -128,13 +155,14 @@ func (c appConfig) libMissing() error {
 			"aibow-server を使うときは、設定の画面の「サーバー」で「接続」してください(前に信頼した aibow-server(%s)を覚えています)", lib, k.URL)
 	}
 	return fmt.Errorf("llama.cpp のフォルダが見つかりません: %s\n"+
-		"(相対パスはカレントフォルダが基準です。_cmd/aibow で起動するか、AIBOW_LIB で場所を指定してください。"+
+		"(相対パスはカレントフォルダが基準です。_cmd/aibow で起動するか、起動の引数 --lib か環境変数 AIBOW_LIB で場所を指定してください。"+
 		"取得方法は README.md の「llama.cpp の取得」を参照。"+
 		"aibow-server につないで使うなら llama.cpp は要りません。設定の画面の「サーバー」のタブで「接続」し、起動し直してください)", lib)
 }
 
 // つなぎ先をどこで決めたか(appConfig.serverSource)。決め方は aibow-cli と同じものを使う(config.ResolveServer。0071)
 const (
+	serverArgs     = config.ServerFromArgs     // 起動の引数 --server(手で書いた。0073)
 	serverSettings = config.ServerFromSettings // settings.json の serverUrl(手で書いた)
 	serverEnv      = config.ServerFromEnv      // 環境変数 AIBOW_SERVER_URL(手で書いた)
 	serverScreen   = config.ServerFromScreen   // 画面で決めた(connection.json)
@@ -144,10 +172,24 @@ const (
 // 手で書いた値があれば、画面の値は使わない(書いたのに効かない、が起きないように。0019 の決定事項 5)。どれも無ければアプリモード。
 // 順番そのものは config.ResolveServer にある(aibow-cli と同じ順にするため。0071 の決定事項 15)。ここはファイルと環境変数を読んで渡す。
 func (c *appConfig) loadServer(env *config.Env) {
-	envURL := os.Getenv("AIBOW_SERVER_URL")
-	if err := config.CheckServerURL(envURL); err != nil {
-		env.Add(fmt.Errorf("AIBOW_SERVER_URL: %w", err))
-		envURL = ""
+	// --server と AIBOW_SERVER_URL は同じ設定だが、強さの順が違う(引数 > settings.json > 環境変数。0073 の決定事項 4)ので、どちらで書いたかで分けて渡す
+	url, urlFrom := env.Args.Get("AIBOW_SERVER_URL")
+	if err := config.CheckServerURL(url); err != nil {
+		env.Add(fmt.Errorf("%s: %w", urlFrom, err))
+		url = ""
+	}
+	var argURL, envURL string
+	if urlFrom == "AIBOW_SERVER_URL" {
+		envURL = url
+	} else {
+		argURL = url
+	}
+	cert, certFrom := env.Args.Get("AIBOW_SERVER_CERT")
+	var argCert, envCert string
+	if certFrom == "AIBOW_SERVER_CERT" {
+		envCert = cert
+	} else {
+		argCert = cert
 	}
 	// 画面に出すため、手で書いてあっても読んでおく(読めなければお知らせで伝え、無いものとして起動する)
 	conn, err := config.LoadConnectionFile(c.connPath)
@@ -156,8 +198,8 @@ func (c *appConfig) loadServer(env *config.Env) {
 	}
 	c.conn = conn
 	t := config.ResolveServer(config.ServerSources{
-		Settings: c.settings, EnvURL: envURL,
-		EnvKey: os.Getenv("AIBOW_SERVER_KEY"), EnvCert: os.Getenv("AIBOW_SERVER_CERT"), Conn: conn,
+		ArgURL: argURL, ArgCert: argCert, Settings: c.settings, EnvURL: envURL,
+		EnvKey: os.Getenv("AIBOW_SERVER_KEY"), EnvCert: envCert, Conn: conn,
 	})
 	c.serverURL, c.serverSource = t.URL, t.Source
 	c.serverKey, c.serverCert, c.serverPin = t.Key, t.Cert, t.Pin

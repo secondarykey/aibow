@@ -10,6 +10,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"os/signal"
@@ -26,24 +27,25 @@ func main() {
 }
 
 func run() int {
+	a, err := cli.Parse(os.Args[1:])
+	if err != nil {
+		os.Stderr.Write([]byte("aibow-cli: " + err.Error() + "\n"))
+		return cli.ExitUsage
+	}
+	// 置き場所の強さの順は 引数 > 環境変数 > 既定(0073。ほかのアプリから呼ぶとき、環境変数は設定しにくいため)
 	var env config.Env
 	e := cli.Env{
 		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, StdinTerminal: cli.IsTerminal(os.Stdin),
 		StderrTerminal: cli.IsTerminal(os.Stderr),
-		SettingsPath:   env.String("AIBOW_SETTINGS", configFile("settings.json")),
-		ConnPath:       env.String("AIBOW_CONNECTION", configFile("connection.json")),
-		SessionsPath:   env.String("AIBOW_CLI_SESSIONS", configFile("cli-sessions.json")),
+		SettingsPath:   cmp.Or(a.SettingsPath, env.String("AIBOW_SETTINGS", configFile("settings.json"))),
+		ConnPath:       cmp.Or(a.ConnPath, env.String("AIBOW_CONNECTION", configFile("connection.json"))),
+		SessionsPath:   cmp.Or(a.SessionsPath, env.String("AIBOW_CLI_SESSIONS", configFile("cli-sessions.json"))),
 		Version:        appversion.Version(),
 	}
 	if wd, err := os.Getwd(); err == nil {
 		e.Cwd = wd
 	}
-	a, err := cli.Parse(os.Args[1:])
-	if err != nil {
-		e.Stderr.Write([]byte("aibow-cli: " + err.Error() + "\n"))
-		return cli.ExitUsage
-	}
-	closer := startLog(a.Verbose)
+	closer := startLog(a.Verbose, cmp.Or(a.LogDir, os.Getenv("AIBOW_LOG_DIR")))
 	defer closer.Close()
 
 	// aibow-server へのリクエストに、このプログラムのバージョンを付ける(0054。サーバーが古い・新しいを見分ける)

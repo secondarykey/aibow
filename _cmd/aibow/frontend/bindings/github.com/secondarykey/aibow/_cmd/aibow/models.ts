@@ -78,7 +78,7 @@ export interface ServerConnection {
     "source": string;
 
     /**
-     * SourcePath は、手で書いたときに、どこに書いてあるか(settings.json のパスか環境変数の名前)
+     * SourcePath は、手で書いたときに、どこに書いてあるか(settings.json のパス・環境変数の名前・起動の引数の名前)
      */
     "sourcePath": string;
     "url": string;

@@ -821,6 +821,7 @@ aibow-cli -p "<依頼>" --mcp-config mcp.json --strict-mcp-config --allowedTools
 | `--resume <会話の ID>` | 残した会話を続ける(ID は `json` の出力の `conversation_id`)。続けられるのは自分の会話だけです。`--no-save` とは一緒に使えません |
 | `-c` / `--continue` | 今いるフォルダで、aibow-cli が最後に残した会話を続ける(Claude Code の `--continue` と同じ)。無ければ(初めて・削除された)新しい会話で始めます。アプリやブラウザで使った会話は続けません。`--no-save`・`--resume` とは一緒に使えません |
 | `--verbose` | ログを詳しくし(Debug)、標準エラーにも出す |
+| `--log-dir <フォルダ>` / `--settings <パス>` / `--connection <パス>` / `--sessions <パス>` | ログを書くフォルダ / 読む `settings.json` / 読む `connection.json` / `--continue` で続ける会話の記録。環境変数 `AIBOW_LOG_DIR`・`AIBOW_SETTINGS`・`AIBOW_CONNECTION`・`AIBOW_CLI_SESSIONS` と同じで、引数が強い(0073) |
 | `--version` / `-h` | バージョン / 使い方を出す |
 
 - `--resume`・`--continue` で続けるときも、ツール・MCP のサーバー・フォルダはその回の引数で決めます(会話には残しません)。モデル・システムプロンプトは、引数があればその会話の設定を書き換えます
@@ -902,56 +903,68 @@ aibow-cli -p "<依頼>" --mcp-config mcp.json --strict-mcp-config --allowedTools
 - **サーバー**(デスクトップのアプリだけ。0019): 今のモード(アプリモード / サーバーモードなら aibow-server に誰としてつないでいるか・ログインの期限・信頼した証明書のフィンガープリント)と、aibow-server につなぐ(「接続」)・戻す。ログインは起動し直したあとのログインの画面で(上の「画面のアプリを aibow-server につなぐ」)
 
 環境変数でも変えられます。bash では `名前=値 コマンド` と書くと、そのコマンドにだけ渡せます(`export 名前=値` ならそのターミナルの中でずっと有効)。
+多くの環境変数は、起動の引数でも決められます(下の表の「起動の引数」の列。0073)。ショートカットやほかのアプリから起動するときは、引数のほうが書きやすいです。
+
+```bash
+aibow.exe --db D:/tmp/check/aibow.db --log-dir D:/tmp/check/logs
+```
+
+- 書き方は `--名前 値` か `--名前=値` です(`--llama-log` だけは値を書きません)
+- 鍵(`AIBOW_SERVER_KEY`・`AIBOW_API_KEY`)は引数にできません(プロセスの一覧からほかの人に見えるため)
+- 画面で変えられる4つの設定(`AIBOW_HISTORY_TOKENS`・`AIBOW_MAX_TOKENS`・`AIBOW_GPU_LAYERS`・`AIBOW_PRESENCE_PENALTY`)は引数にできません(環境変数は「DB にまだ値が無いときの初期値」で、画面で変えた値が強いため)
+- 画面のアプリに知らない引数・値の無い引数を書くと、ウィンドウとログに理由が出ます(書き間違いのまま、ふだんの DB などを使わないように)
 
 ### 環境変数の効き方
 
 - **読むのは起動のときだけ**です。変えたら、アプリ(または aibow-server)を起動し直します。起動したままの値は変わりません
 - 値の形が違う(数でないところに文字など)ときは、アプリはウィンドウに理由を出し、aibow-server は起動の前に止まります
 - **画面のアプリ**の優先の順番(左が強い):
-  - aibow-server のつなぎ先:`settings.json` の `serverUrl` > `AIBOW_SERVER_URL` > 設定の画面の「サーバー」で決めたもの(`connection.json`)。
-    手で書いた値(左の2つ)があれば、画面のつなぎ先とログインは使いません。そのときの API キーと証明書は `settings.json` の `serverKey`・`serverCert` > `AIBOW_SERVER_KEY`・`AIBOW_SERVER_CERT`
+  - aibow-server のつなぎ先:起動の引数 `--server` > `settings.json` の `serverUrl` > `AIBOW_SERVER_URL` > 設定の画面の「サーバー」で決めたもの(`connection.json`)。
+    手で書いた値(左の3つ)があれば、画面のつなぎ先とログインは使いません。そのときの API キーは `settings.json` の `serverKey` > `AIBOW_SERVER_KEY`、
+    証明書は `--server-cert` > `settings.json` の `serverCert` > `AIBOW_SERVER_CERT`
   - 画面で変えられる設定(`AIBOW_HISTORY_TOKENS`・`AIBOW_MAX_TOKENS`・`AIBOW_GPU_LAYERS`・`AIBOW_PRESENCE_PENALTY`):画面で変えて DB に保存した値 > 環境変数(DB にまだ値が無いときの初期値)> 既定
-  - 起動のときのモデル:`AIBOW_MODEL` > 最後に使ったモデル > 一覧の先頭
-  - そのほか(`AIBOW_LIB`・`AIBOW_MODELS_DIR`・`OLLAMA_MODELS`・ファイルの置き場所など):環境変数 > 既定
+  - 起動のときのモデル:`--model` > `AIBOW_MODEL` > 最後に使ったモデル > 一覧の先頭
+  - そのほか(`AIBOW_LIB`・`AIBOW_MODELS_DIR`・`OLLAMA_MODELS`・ファイルの置き場所など):起動の引数 > 環境変数 > 既定
+- **aibow-cli** の優先の順番(左が強い):起動の引数 > 環境変数 > 既定。つなぎ先と鍵は「コマンドラインから使う」の「つなぎ先と鍵」
 - **aibow-server** の優先の順番(左が強い):起動の引数(`-port` など)> 設定ファイル `server.json` > 環境変数 > 既定。
   引数はそのときだけ試すためのもの、ファイルは決めて書いたものなので、環境変数より強くしています。
   GPU の層数は、画面(管理者・サーバーの PC の上のブラウザ)で決めたモデルごとの値(`server-models.json`)> `AIBOW_GPU_LAYERS`。aibow-server はアプリの DB を読みません
 - アプリと aibow-server は同じ名前の環境変数(`AIBOW_LIB`・`AIBOW_MODELS_DIR`・`AIBOW_MODEL`・`AIBOW_GPU_LAYERS`・`AIBOW_LOG_DIR` など)を読みます。同じターミナルから両方を起動すると、両方に効きます
 
-| 環境変数 | 既定値 | 内容 |
-|---|---|---|
-| `AIBOW_MODEL` | 最後に使ったモデル → 一覧の先頭(書式に対応している最初のモデル) | 起動時に読み込むモデル。`ollama:qwen3.5:4b` のような Ollama の名前か、GGUF ファイルのパス |
-| `AIBOW_MODELS_DIR` | `models` | GGUF ファイルを探すフォルダ(相対パスはカレントフォルダが基準) |
-| `OLLAMA_MODELS` | `%USERPROFILE%\.ollama\models` | Ollama の保存フォルダ(Ollama 自身と同じ変数) |
-| `AIBOW_LIB` | `lib` | llama.cpp の DLL があるフォルダ(相対パスはカレントフォルダが基準) |
-| `AIBOW_DB` | `%APPDATA%\aibow\aibow.db` | 会話を保存する SQLite のファイル。フォルダが無ければ作る |
-| `AIBOW_SETTINGS` | `%APPDATA%\aibow\settings.json` | 設定ファイル(手で書く設定。aibow-server のつなぎ先 `serverUrl` など)。`mcpServers` を書くと、起動したときに `mcp.json` へ移す |
-| `AIBOW_SERVER_KEY` | なし | aibow-server の API キー(`aibow-server user key <名前>` で作ったもの)。つなぎ先を `settings.json` の `serverUrl` か `AIBOW_SERVER_URL` に手で書いて、ログインが要る aibow-server につなぐときだけ使う。設定の画面の「サーバー」でログインしたときは要らない(アプリ用のトークンを使う。0019)。settings.json の `serverKey` が優先 |
-| `AIBOW_API_KEY` | なし | aibow-cli が aibow-server につなぐときの API キー(`aibow-server user key <名前>` で作ったもの)。`--key-file` とアプリの鍵より強い(「コマンドラインから使う」)。画面のアプリは読まない |
-| `AIBOW_CLI_SESSIONS` | `%APPDATA%\aibow\cli-sessions.json` | aibow-cli の `--continue` で続ける会話(フォルダごとに、aibow-cli が最後に残した会話の ID とつなぎ先)。aibow-cli が書く。画面のアプリは読まない |
-| `AIBOW_SERVER_CERT` | なし | aibow-server の証明書のファイル(自己署名の証明書で HTTPS にしているとき)。`AIBOW_SERVER_KEY` と同じく、つなぎ先を手で書いたときだけ使う(画面でつないだときは、確かめたフィンガープリントで信頼する)。settings.json の `serverCert` が優先 |
-| `AIBOW_CONNECTION` | `%APPDATA%\aibow\connection.json` | 設定の画面の「サーバー」で決めた aibow-server のつなぎ先・信頼した証明書のフィンガープリント・アプリ用のトークン(DPAPI で包む)と、信頼した最後のつなぎ先(`known`。ログアウトしても残す)。aibow が書く。`serverUrl`・`AIBOW_SERVER_URL` を手で書いてあれば使わない |
-| `AIBOW_SERVER_URL` | なし | 生成を頼む aibow-server のつなぎ先(例: `http://127.0.0.1:8089`)。書けばアプリは llama.cpp を読み込まない。settings.json の `serverUrl` が優先(「画面のアプリを aibow-server につなぐ」) |
-| `AIBOW_LOG_DIR` | `%APPDATA%\aibow\logs` | ログファイル(`aibow_<日付>.log`。日ごと)を書くフォルダ。exe は Notice 以上(起動した版・使ったモデル・変えた設定・注意・エラーなど)だけを書き、起動したときと日付が変わったときに古いファイルを消して、今日を含めて 60 日分を残す(今日と昨日より古いものは `aibow_<日付>.log.gz` に圧縮する。`gzip -dk <ファイル>` で戻せる)。異常終了したときは同じフォルダの `aibow_crash_<日時>.log` に内容が残る(次の起動で画面に知らせる)。MCP のサーバー `aibow-mcp` も同じフォルダの `aibow-mcp_<日付>.log` に、コマンドラインの `aibow-cli` は `aibow-cli_<日付>.log` に、OpenAI 互換 API の `aibow-server` は `aibow-server_<日付>.log` に書く(どちらも Info 以上・60 日分・圧縮も同じ)。フォルダが無ければ作る。`wails3 build` で作った exe は既定でここに書く。`wails3 dev` はターミナルに出し、ここの `aibow-dev_<日付>.log` にも書く(Info 以上・60 日分・圧縮も同じ。exe のログと混ざらないよう名前を分けている) |
-| `AIBOW_TOOLS` | `%APPDATA%\aibow\tools.json` | ツールの扱いの、この PC の既定(設定の画面で変えたものを aibow が書く) |
-| `AIBOW_WORKSPACES` | `%APPDATA%\aibow\workspaces.json` | この PC のワークスペース(名前を付けたフォルダの組。設定の画面の「ワークスペース」と入力欄の上で変えたものを aibow が書く。0035)。aibow-server につないでいても手元に置く |
-| `AIBOW_MCP` | `%APPDATA%\aibow\mcp.json` | MCP のサーバー(設定の画面の「MCP」で足したもの・settings.json から移したもの。aibow が書く。形は settings.json の `mcpServers` と同じ) |
-| `AIBOW_MODEL_PLACES` | `%APPDATA%\aibow\model-places.json` | 画面で足したモデルの置き場所(aibow が書く。`AIBOW_MODELS_DIR`・`OLLAMA_MODELS` に足して一覧に出す)。aibow-server につないでいるときは使わない(置き場所はサーバーの `server-models.json`) |
-| `AIBOW_WINDOW` | `%APPDATA%\aibow\window.json` | ウィンドウの位置・大きさ・最大化(閉じるときに aibow が書き、次の起動でそこに開く)。消すと初めの大きさ(720×820)で真ん中に開く |
-| `AIBOW_HISTORY_TOKENS` | `8192` | 新しい会話の既定の会話の上限(モデルに渡す、これまでの会話のトークン数の上限)。超えたら会話ごとの compact の方式で収める |
-| `AIBOW_MAX_TOKENS` | `8192` | 新しい会話の既定の返事の上限(1回の返事で生成するトークン数の上限。思考 + 答えの合計) |
-| `AIBOW_GPU_LAYERS` | `999` | GPU に載せる層の数。VRAM に入りきらないモデルは減らす(残りは CPU で計算)。画面ではモデルごとに変えられます(まだ変えていないモデルはこの値) |
-| `AIBOW_PRESENCE_PENALTY` | `1.5` | すでに生成した言葉を選ばれにくくする強さ。思考の堂々巡りを抑える。`0` で無効 |
-| `AIBOW_SERVER_CTX` | `32768` | `aibow-server` の作業領域の大きさ(プロンプト + 返事のトークン数)。引数の `-ctx`・設定ファイルの `ctx` が優先。以前の `AIBOW_API_CTX` は使わなくなった |
-| `AIBOW_SERVER_PARALLEL` | `1` | `aibow-server` で同時に生成できる数(作業領域の中のシーケンスの数。作業領域はこの数で等分する。0023)。引数の `-parallel`・設定ファイルの `parallel` が優先 |
-| `AIBOW_SERVER_LOGIN` | `1` | `0` にすると、`aibow-server` をログインなしにする(127.0.0.1 だけで待ち受けるとき。0020 で既定を要るにした)。引数の `-login`・設定ファイルの `login` が優先 |
-| `AIBOW_SERVER_HOST` | `127.0.0.1` | `aibow-server` の待ち受けのアドレス(`0.0.0.0` で全部のネットワーク。外ではログインと API キーが要る)。引数の `-host`・設定ファイルの `host` が優先 |
-| `AIBOW_SERVER_ADDR` | なし | `aibow-server` の待ち受けのアドレスとポートをまとめて書く形(`0.0.0.0:8089`。0042)。`AIBOW_SERVER_HOST`・`AIBOW_SERVER_PORT` と一緒には決められない。引数の `-addr`(`-host`・`-port`)・設定ファイルの `addr`(`host`・`port`)が優先 |
-| `AIBOW_SERVER_BASE` | なし | `aibow-server` の全部の URL の頭に付けるパス(`/aibow`。0042)。引数の `-base`・設定ファイルの `base` が優先 |
-| `AIBOW_SERVER_TLS_CERT`・`AIBOW_SERVER_TLS_KEY` | なし | `aibow-server` の HTTPS の証明書と秘密鍵のファイル(`aibow-server cert` で作れる)。引数の `-tls-cert`・`-tls-key`・設定ファイルの `tlsCert`・`tlsKey` が優先 |
-| `AIBOW_SERVER_PORT` | `8089` | `aibow-server` の待ち受けのポート。引数の `-port`・設定ファイルの `port` が優先。以前の `AIBOW_API_PORT` は使わなくなった |
-| `AIBOW_IMAGE_MAX_TOKENS` | `1024` | 画像1枚のトークン数の上限(0030)。画像は 32 ピクセル四方で 1 トークンで、大きい画像はこの数に収まるよう縮める。画像を読む部品(mmproj)を読み込むときに効く(変えたらモデルを読み直す) |
-| `AIBOW_LLAMA_LOG` | なし | `1` にすると llama.cpp 自身の詳しいログ(どの層をどこに置いたか、読めない理由など)を出す。起動時に数千行出る |
+| 環境変数 | 起動の引数 | 既定値 | 内容 |
+|---|---|---|---|
+| `AIBOW_MODEL` | `--model` | 最後に使ったモデル → 一覧の先頭(書式に対応している最初のモデル) | 起動時に読み込むモデル。`ollama:qwen3.5:4b` のような Ollama の名前か、GGUF ファイルのパス |
+| `AIBOW_MODELS_DIR` | `--models-dir` | `models` | GGUF ファイルを探すフォルダ(相対パスはカレントフォルダが基準) |
+| `OLLAMA_MODELS` | なし | `%USERPROFILE%\.ollama\models` | Ollama の保存フォルダ(Ollama 自身と同じ変数) |
+| `AIBOW_LIB` | `--lib` | `lib` | llama.cpp の DLL があるフォルダ(相対パスはカレントフォルダが基準) |
+| `AIBOW_DB` | `--db` | `%APPDATA%\aibow\aibow.db` | 会話を保存する SQLite のファイル。フォルダが無ければ作る |
+| `AIBOW_SETTINGS` | `--settings`(aibow-cli も) | `%APPDATA%\aibow\settings.json` | 設定ファイル(手で書く設定。aibow-server のつなぎ先 `serverUrl` など)。`mcpServers` を書くと、起動したときに `mcp.json` へ移す |
+| `AIBOW_SERVER_KEY` | なし | なし | aibow-server の API キー(`aibow-server user key <名前>` で作ったもの)。つなぎ先を `settings.json` の `serverUrl` か `AIBOW_SERVER_URL` に手で書いて、ログインが要る aibow-server につなぐときだけ使う。設定の画面の「サーバー」でログインしたときは要らない(アプリ用のトークンを使う。0019)。settings.json の `serverKey` が優先 |
+| `AIBOW_API_KEY` | なし(aibow-cli の `--key-file` はファイルで渡す) | なし | aibow-cli が aibow-server につなぐときの API キー(`aibow-server user key <名前>` で作ったもの)。`--key-file` とアプリの鍵より強い(「コマンドラインから使う」)。画面のアプリは読まない |
+| `AIBOW_CLI_SESSIONS` | `--sessions`(aibow-cli) | `%APPDATA%\aibow\cli-sessions.json` | aibow-cli の `--continue` で続ける会話(フォルダごとに、aibow-cli が最後に残した会話の ID とつなぎ先)。aibow-cli が書く。画面のアプリは読まない |
+| `AIBOW_SERVER_CERT` | `--server-cert` | なし | aibow-server の証明書のファイル(自己署名の証明書で HTTPS にしているとき)。`AIBOW_SERVER_KEY` と同じく、つなぎ先を手で書いたときだけ使う(画面でつないだときは、確かめたフィンガープリントで信頼する)。settings.json の `serverCert` が優先 |
+| `AIBOW_CONNECTION` | `--connection`(aibow-cli も) | `%APPDATA%\aibow\connection.json` | 設定の画面の「サーバー」で決めた aibow-server のつなぎ先・信頼した証明書のフィンガープリント・アプリ用のトークン(DPAPI で包む)と、信頼した最後のつなぎ先(`known`。ログアウトしても残す)。aibow が書く。`serverUrl`・`AIBOW_SERVER_URL` を手で書いてあれば使わない |
+| `AIBOW_SERVER_URL` | `--server`(aibow-cli も) | なし | 生成を頼む aibow-server のつなぎ先(例: `http://127.0.0.1:8089`)。書けばアプリは llama.cpp を読み込まない。settings.json の `serverUrl` が優先(「画面のアプリを aibow-server につなぐ」) |
+| `AIBOW_LOG_DIR` | `--log-dir`(aibow-cli も) | `%APPDATA%\aibow\logs` | ログファイル(`aibow_<日付>.log`。日ごと)を書くフォルダ。exe は Notice 以上(起動した版・使ったモデル・変えた設定・注意・エラーなど)だけを書き、起動したときと日付が変わったときに古いファイルを消して、今日を含めて 60 日分を残す(今日と昨日より古いものは `aibow_<日付>.log.gz` に圧縮する。`gzip -dk <ファイル>` で戻せる)。異常終了したときは同じフォルダの `aibow_crash_<日時>.log` に内容が残る(次の起動で画面に知らせる)。MCP のサーバー `aibow-mcp` も同じフォルダの `aibow-mcp_<日付>.log` に、コマンドラインの `aibow-cli` は `aibow-cli_<日付>.log` に、OpenAI 互換 API の `aibow-server` は `aibow-server_<日付>.log` に書く(どちらも Info 以上・60 日分・圧縮も同じ)。フォルダが無ければ作る。`wails3 build` で作った exe は既定でここに書く。`wails3 dev` はターミナルに出し、ここの `aibow-dev_<日付>.log` にも書く(Info 以上・60 日分・圧縮も同じ。exe のログと混ざらないよう名前を分けている) |
+| `AIBOW_TOOLS` | `--tools` | `%APPDATA%\aibow\tools.json` | ツールの扱いの、この PC の既定(設定の画面で変えたものを aibow が書く) |
+| `AIBOW_WORKSPACES` | `--workspaces` | `%APPDATA%\aibow\workspaces.json` | この PC のワークスペース(名前を付けたフォルダの組。設定の画面の「ワークスペース」と入力欄の上で変えたものを aibow が書く。0035)。aibow-server につないでいても手元に置く |
+| `AIBOW_MCP` | `--mcp` | `%APPDATA%\aibow\mcp.json` | MCP のサーバー(設定の画面の「MCP」で足したもの・settings.json から移したもの。aibow が書く。形は settings.json の `mcpServers` と同じ) |
+| `AIBOW_MODEL_PLACES` | `--model-places` | `%APPDATA%\aibow\model-places.json` | 画面で足したモデルの置き場所(aibow が書く。`AIBOW_MODELS_DIR`・`OLLAMA_MODELS` に足して一覧に出す)。aibow-server につないでいるときは使わない(置き場所はサーバーの `server-models.json`) |
+| `AIBOW_WINDOW` | `--window` | `%APPDATA%\aibow\window.json` | ウィンドウの位置・大きさ・最大化(閉じるときに aibow が書き、次の起動でそこに開く)。消すと初めの大きさ(720×820)で真ん中に開く |
+| `AIBOW_HISTORY_TOKENS` | なし | `8192` | 新しい会話の既定の会話の上限(モデルに渡す、これまでの会話のトークン数の上限)。超えたら会話ごとの compact の方式で収める |
+| `AIBOW_MAX_TOKENS` | なし | `8192` | 新しい会話の既定の返事の上限(1回の返事で生成するトークン数の上限。思考 + 答えの合計) |
+| `AIBOW_GPU_LAYERS` | なし | `999` | GPU に載せる層の数。VRAM に入りきらないモデルは減らす(残りは CPU で計算)。画面ではモデルごとに変えられます(まだ変えていないモデルはこの値) |
+| `AIBOW_PRESENCE_PENALTY` | なし | `1.5` | すでに生成した言葉を選ばれにくくする強さ。思考の堂々巡りを抑える。`0` で無効 |
+| `AIBOW_SERVER_CTX` | `-ctx`(aibow-server) | `32768` | `aibow-server` の作業領域の大きさ(プロンプト + 返事のトークン数)。引数の `-ctx`・設定ファイルの `ctx` が優先。以前の `AIBOW_API_CTX` は使わなくなった |
+| `AIBOW_SERVER_PARALLEL` | `-parallel`(aibow-server) | `1` | `aibow-server` で同時に生成できる数(作業領域の中のシーケンスの数。作業領域はこの数で等分する。0023)。引数の `-parallel`・設定ファイルの `parallel` が優先 |
+| `AIBOW_SERVER_LOGIN` | `-login`(aibow-server) | `1` | `0` にすると、`aibow-server` をログインなしにする(127.0.0.1 だけで待ち受けるとき。0020 で既定を要るにした)。引数の `-login`・設定ファイルの `login` が優先 |
+| `AIBOW_SERVER_HOST` | `-host`(aibow-server) | `127.0.0.1` | `aibow-server` の待ち受けのアドレス(`0.0.0.0` で全部のネットワーク。外ではログインと API キーが要る)。引数の `-host`・設定ファイルの `host` が優先 |
+| `AIBOW_SERVER_ADDR` | `-addr`(aibow-server) | なし | `aibow-server` の待ち受けのアドレスとポートをまとめて書く形(`0.0.0.0:8089`。0042)。`AIBOW_SERVER_HOST`・`AIBOW_SERVER_PORT` と一緒には決められない。引数の `-addr`(`-host`・`-port`)・設定ファイルの `addr`(`host`・`port`)が優先 |
+| `AIBOW_SERVER_BASE` | `-base`(aibow-server) | なし | `aibow-server` の全部の URL の頭に付けるパス(`/aibow`。0042)。引数の `-base`・設定ファイルの `base` が優先 |
+| `AIBOW_SERVER_TLS_CERT`・`AIBOW_SERVER_TLS_KEY` | `-tls-cert`・`-tls-key`(aibow-server) | なし | `aibow-server` の HTTPS の証明書と秘密鍵のファイル(`aibow-server cert` で作れる)。引数の `-tls-cert`・`-tls-key`・設定ファイルの `tlsCert`・`tlsKey` が優先 |
+| `AIBOW_SERVER_PORT` | `-port`(aibow-server) | `8089` | `aibow-server` の待ち受けのポート。引数の `-port`・設定ファイルの `port` が優先。以前の `AIBOW_API_PORT` は使わなくなった |
+| `AIBOW_IMAGE_MAX_TOKENS` | `--image-max-tokens` | `1024` | 画像1枚のトークン数の上限(0030)。画像は 32 ピクセル四方で 1 トークンで、大きい画像はこの数に収まるよう縮める。画像を読む部品(mmproj)を読み込むときに効く(変えたらモデルを読み直す) |
+| `AIBOW_LLAMA_LOG` | `--llama-log` | なし | `1` にすると llama.cpp 自身の詳しいログ(どの層をどこに置いたか、読めない理由など)を出す。起動時に数千行出る |
 
 作業領域(コンテキスト長)は「会話の上限 + 返事の上限」から計算します(会話ごと。起動したときは新しい会話の既定の大きさで確保します)。増やすと長い会話ができますが、VRAM を使います(Qwen3.5 4B で 1 トークンあたり約 32KB)。
 以前の `AIBOW_CTX`(コンテキスト長)は使わなくなりました。設定されていると、起動時にログと画面のお知らせで伝えます。

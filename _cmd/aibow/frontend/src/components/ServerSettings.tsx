@@ -17,7 +17,7 @@
 // アプリは自分で起動し直さない(2026-10-26、ユーザーと決め直した)。起動し直すまでは前のモードのまま動くので、
 // 変えたら、その場で「起動し直してください」の画面(RestartGate)に移す(modeChanged。0051 の決定事項 3)。
 // その画面からはこのタブを開けないので、起動し直すまでのお知らせ(Go の ServerConnection の pending)はその画面だけに出す。
-// つなぎ先を settings.json か環境変数に手で書いてあれば、そちらが強いので、ここでは表示だけ(決定事項 5)。
+// つなぎ先を settings.json・環境変数・起動の引数で手で決めてあれば、そちらが強いので、ここでは表示だけ(決定事項 5。起動の引数は 0073)。
 import { useCallback, useEffect, useState } from "react";
 import { LuInfo, LuShieldCheck } from "react-icons/lu";
 import { ChatService } from "../backend";
@@ -25,6 +25,9 @@ import type { ServerConnection } from "../../bindings/github.com/secondarykey/ai
 import type { Probe } from "../../bindings/github.com/secondarykey/aibow/api/client";
 import { errorMessage } from "../errors";
 import { modeChanged } from "../modeChange";
+
+// 手で決めたつなぎ先の場所の呼び名(source → 画面の言葉)。起動の引数 --server は 0073
+const handWrittenPlace: Record<string, string> = { settings: "settings.json", env: "環境変数", args: "起動の引数" };
 
 export function ServerSettings({ disabled, onError, onChanged }: { disabled: boolean; onError(text: string): void; onChanged?(): void }) {
   const [conn, setConn] = useState<ServerConnection | null>(null);
@@ -64,7 +67,7 @@ export function ServerSettings({ disabled, onError, onChanged }: { disabled: boo
   }, [onError]);
 
   if (!conn) return null;
-  const handWritten = conn.source === "settings" || conn.source === "env";
+  const handWritten = conn.source === "settings" || conn.source === "env" || conn.source === "args";
   const off = disabled || busy;
 
   // save は、確かめて信頼できたつなぎ先を保存する(トークンはもらわない。ログインは起動し直したあとのログインの画面で)
@@ -100,7 +103,7 @@ export function ServerSettings({ disabled, onError, onChanged }: { disabled: boo
       {conn.plain && <p className="hint">ログイン(アプリ用のトークン)を暗号化せずに保存しています(この OS では暗号化できません)</p>}
       {handWritten && (
         <p className="hint">
-          つなぎ先は {conn.source === "settings" ? "settings.json" : "環境変数"}(<code>{conn.sourcePath}</code>)に手で書いてあるので、画面では変えられません
+          つなぎ先は {handWrittenPlace[conn.source]}(<code>{conn.sourcePath}</code>)で決めてあるので、画面では変えられません
         </p>
       )}
 

@@ -19,15 +19,14 @@ const (
 
 // startLog はログの出口を組む(aibow/log の Init)。形は aibow-mcp にならう。
 //
-//   - ファイル:アプリと同じフォルダ(%APPDATA%\aibow\logs。AIBOW_LOG_DIR で変えられる)の aibow-cli_<日付>.log。レベルは Info
+//   - ファイル:アプリと同じフォルダ(%APPDATA%\aibow\logs。--log-dir > AIBOW_LOG_DIR で変えられる。0073)の aibow-cli_<日付>.log。レベルは Info
 //     (ツールの実行・生成の統計を、あとから追えるように)
 //   - 標準エラー出力:--verbose のときだけ(レベルも Debug にする)。ふだんは、呼んだ側が標準エラーを読むのはエラーの1行だけで済むようにする
 //
 // 標準出力には書かない(答え・JSON だけにする。決定事項 10)。
 // メモ帳などから続けて何回も呼ばれ、同じ日のファイルに複数のプロセスが書くので、各行にプロセスの番号(pid)を付ける。
 // ログが書けなくても止めない。
-func startLog(verbose bool) io.Closer {
-	dir := os.Getenv("AIBOW_LOG_DIR")
+func startLog(verbose bool, dir string) io.Closer {
 	if dir == "" {
 		if d, err := os.UserConfigDir(); err == nil {
 			dir = filepath.Join(d, "aibow", "logs")

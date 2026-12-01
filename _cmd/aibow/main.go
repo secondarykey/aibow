@@ -69,13 +69,15 @@ func init() {
 }
 
 func main() {
-	// ログの出口を最初に組む(設定の読み込みのログから残すため)。aibow のライブラリのログも、アプリのログもここに集まる
-	logs, logNotices := startLog()
+	// 起動の引数を最初に読む(ログのフォルダも引数で変えられるため。0073)。誤りがあっても読めた分は使い、誤りは下で設定の誤りとまとめて画面とログに出す
+	args, argErr := config.ParseStartArgs(os.Args[1:], startArgs)
+	// ログの出口を次に組む(設定の読み込みのログから残すため)。aibow のライブラリのログも、アプリのログもここに集まる
+	logs, logNotices := startLog(args)
 	defer logs.Close()
 
-	// 起動に失敗しても(lib が無いなど)ウィンドウは出し、理由を画面に表示する。
+	// 起動に失敗しても(lib が無い・起動の引数の誤りなど)ウィンドウは出し、理由を画面に表示する。
 	// リリース版(wails3 build)はコンソールが無く、ログだけでは何も見えずに終わってしまうため。
-	cfg, err := loadConfig()
+	cfg, err := loadConfig(args, argErr)
 	// aibow-server へのリクエストに、このアプリのバージョンを付ける(0054)。クライアントはあちこちで作るので、作る前に1回だけ決める
 	apiclient.SetAppVersion(appVersion())
 	conn := newConnection(cfg)
@@ -233,18 +235,18 @@ const devLogPrefix = "aibow-dev"
 //     リリース版(-H windowsgui)には標準エラー出力の行き先が無く、ファイルにしか残らないため
 //     (0006 で、起動できない理由がどこにも残らず困った)。Notice 以上だけを書く
 //
-// フォルダは AIBOW_LOG_DIR で変えられる。どちらも今日を含めて logKeepDays 日分を残し(logCompressDays 日より古いものは gzip にする)、古いものは書き始めたときと日付が変わったときに消す(頭の違うファイルには触らない)
+// フォルダは起動の引数 --log-dir か AIBOW_LOG_DIR で変えられる(0073)。どちらも今日を含めて logKeepDays 日分を残し(logCompressDays 日より古いものは gzip にする)、古いものは書き始めたときと日付が変わったときに消す(頭の違うファイルには触らない)
 //
 // 異常終了(Go の panic・ランタイムの致命的なエラー)の内容も、ファイルに書くときは同じフォルダの aibow_crash.log に残す
 // (log.CatchCrash)。前回の記録が残っていれば改名して残し、「前回は異常終了しました」を画面とログで伝える(main がお知らせとして出す)。
 //
 // ログが書けなくてもアプリは止めない。理由や前回の異常終了は、画面のお知らせに出す文として返す。
-func startLog() (io.Closer, []string) {
-	dir := os.Getenv("AIBOW_LOG_DIR")
+func startLog(args config.StartArgs) (io.Closer, []string) {
+	dir := args.Lookup("AIBOW_LOG_DIR")
 	if dir == "" {
 		if dir = configFile("logs"); dir == "" {
 			c, _ := log.Init(log.Options{Console: isDev})
-			return c, []string{"ログを書くフォルダが決められないので、ログはファイルに残りません。AIBOW_LOG_DIR でフォルダを指定してください"}
+			return c, []string{"ログを書くフォルダが決められないので、ログはファイルに残りません。起動の引数 --log-dir か環境変数 AIBOW_LOG_DIR でフォルダを指定してください"}
 		}
 	}
 	opts := log.Options{Dir: dir, KeepDays: logKeepDays, CompressDays: logCompressDays}

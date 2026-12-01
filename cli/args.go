@@ -40,6 +40,12 @@ type Args struct {
 	KeyFile     string // --key-file(1行目が API キー)
 	Fingerprint string // --fingerprint(自己署名の証明書の SHA-256)
 
+	// 環境変数の代わりに書ける置き場所(0073)。空なら環境変数 → 既定(_cmd/aibow-cli の main が決める)
+	LogDir       string // --log-dir(AIBOW_LOG_DIR)
+	SettingsPath string // --settings(AIBOW_SETTINGS)
+	ConnPath     string // --connection(AIBOW_CONNECTION)
+	SessionsPath string // --sessions(AIBOW_CLI_SESSIONS)
+
 	MCPConfigs []string // --mcp-config(複数回書ける)
 	// AllowedTools は --allowedTools に書いた名前(, と空白で分けたもの)。AllowedSet は1回でも書いたか(空でも書けば「何も許さない」)
 	AllowedTools []string
@@ -85,6 +91,7 @@ func IsUsage(err error) bool {
 // 値を取る引数。--名前=値 と --名前 値 の両方を受け付ける
 var valueFlags = map[string]bool{
 	"--server": true, "--key-file": true, "--fingerprint": true,
+	"--log-dir": true, "--settings": true, "--connection": true, "--sessions": true,
 	"--mcp-config": true, "--allowedTools": true, "--allowed-tools": true, "--add-dir": true,
 	"--output-format": true, "--model": true, "--profile": true,
 	"--system-prompt": true, "--append-system-prompt": true, "--resume": true, "-r": true,
@@ -172,6 +179,14 @@ func (a *Args) set(name, value string) error {
 		a.KeyFile = value
 	case "--fingerprint":
 		a.Fingerprint = value
+	case "--log-dir":
+		a.LogDir = value
+	case "--settings":
+		a.SettingsPath = value
+	case "--connection":
+		a.ConnPath = value
+	case "--sessions":
+		a.SessionsPath = value
 	case "--mcp-config":
 		a.MCPConfigs = append(a.MCPConfigs, value)
 	case "--allowedTools", "--allowed-tools":
@@ -259,5 +274,9 @@ aibow-server につないで、エージェントに1回の依頼をさせ、答
   --resume <会話の ID>         残した会話を続ける
   -c, --continue               このフォルダで最後に残した会話を続ける(無ければ新しい会話)
   --verbose                    ログを詳しくして、標準エラーにも出す
+  --log-dir <フォルダ>         ログを書くフォルダ(AIBOW_LOG_DIR と同じ)
+  --settings <パス>            読む settings.json(AIBOW_SETTINGS と同じ)
+  --connection <パス>          読む connection.json(AIBOW_CONNECTION と同じ)
+  --sessions <パス>            --continue で続ける会話の記録(AIBOW_CLI_SESSIONS と同じ)
   --version                    バージョンを出す
 `
