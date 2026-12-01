@@ -66,7 +66,7 @@ OpenAI 互換のクライアント(Cline など)⇄ HTTP(S)(既定は 127.0.0.1�
 | `usage/` | aibow-server の使用量(0033。`usage` パッケージ)。生成1回ごとの記録の形と、生成に付ける付箋(呼び出し元・用途・会話・順番待ちを ctx で運ぶ)。何にも依存しない(会話の仕組み・`api`・`api/client`・`ui`・`store` から使う)。記録するのは `_cmd/aibow-server` の記録付きの engine |
 | `mcp/internal/` | MCP のクライアントとサーバーの両方で使う部分(`meta`: `_meta` の名前) |
 | `internal/proc/` | 子プロセスまでまとめて止める仕組み(`tool` の `run_command` と `mcp/client` で使う) |
-| `internal/appversion/` | aibow-mcp と aibow-server が名乗るバージョン(`_cmd/aibow/version` の写しを1つだけ埋め込む。`go run` なら patch +1 と `+dev`)。画面のアプリは別のモジュールなので自分の `appversion.go` を持つ([_docs/deploy.md](_docs/deploy.md)) |
+| `internal/appversion/` | aibow-mcp・aibow-server・aibow-cli が名乗るバージョン(`_cmd/aibow/version` の写しを1つだけ埋め込む。`go run` なら patch +1 と `+dev`)。画面のアプリは別のモジュールなので自分の `appversion.go` を持つ([_docs/deploy.md](_docs/deploy.md)) |
 | `log/` | aibow のログ(`log` パッケージ)。aibow のコードはログをここから出す。土台は wenteasy/log だが、使う人には `slog.Level` と `*slog.Logger` しか見せない。出口はアプリが `Init` で組み、ライブラリとして使う人は `SetLogger(*slog.Logger)` で aibow のログだけ別にできる(決めなければ `slog.Default()`)。詳しくは [log/AGENTS.md](log/AGENTS.md) |
 | `_cmd/aibow/` | デスクトップアプリ(Wails v3 + React)。別モジュール |
 | `_cmd/aibow-server/` | aibow のサーバーの exe(OpenAI 互換の API。既定は `127.0.0.1` で待ち受け、`-host` で広げるとログインと API キーが要る。HTTPS と自己署名の証明書(`cert`)・利用者のコマンド(`user`)もここ。ステップ10。ステップ8で `aibow-api` から名前を変えた)。引数・設定ファイル(`server.json`)・環境変数を読み、モデルを読み込んで `api` を動かす。ブラウザの会話(`ui` と `server.db`)も同じポートに載せる(ステップ9)。ルートのモジュールに入れている |
@@ -177,7 +177,7 @@ go test ./...                    # 書式(公式テンプレートとの一致)�
 go test ./_cmd/aibow-server ./_cmd/aibow-mcp ./_cmd/dev  # aibow-server などのテスト(設定の強さの順・管理者の API など。_ で始まるフォルダは ./... に入らない)
 (cd _cmd/aibow && go test .)     # 画面のアプリのテスト(起動のときの設定・aibow-server のつなぎ先。別モジュールなので ./... に入らない)
 (cd _cmd/aibow && wails3 build)  # バインディング生成 → 画面の型チェックとビルド(tsc + vite)→ Go のビルド
-go vet ./... ./_cmd/aibow ./_cmd/aibow-mcp ./_cmd/aibow-server  # よくある間違いを静的チェック(./... は _cmd を含まないので並べる)
+go vet ./... ./_cmd/aibow ./_cmd/aibow-mcp ./_cmd/aibow-server ./_cmd/aibow-cli  # よくある間違いを静的チェック(./... は _cmd を含まないので並べる)
 ```
 
 画面のビルド結果は共有のパッケージ `web/`(`web/dist/app`。Git には入れない)に出て、`_cmd/aibow` と `_cmd/aibow-server` が埋め込みます。画面をビルドしていなくても `go vet` / `go build` は通ります(「画面がビルドされていません」と出すだけの `web/dist/index.html` が入る)。画面を確かめるとき・exe を作るときは、先に `wails3 build` で画面をビルドします。aibow-server は `go run ./_cmd/dev server`(画面は vite から配る)・`go run ./_cmd/dev build`(画面をビルドしてから exe を作る)を使う(0021)。

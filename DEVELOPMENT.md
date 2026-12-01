@@ -107,9 +107,9 @@ exe を作るときは `go run ./_cmd/dev build` です(画面をビルドして
 ```bash
 go run _cmd/install.go
 ```
-リポジトリのフォルダで実行すると、画面のアプリ・aibow-server・aibow-mcp の3つを `_cmd/aibow/bin` に作り、インストール先へコピーします。
-画面のパッケージが無ければ `npm install` → `wails3 build`(画面は `web/dist/app` に出る)→ その画面を埋め込む `aibow-server` と、`aibow-mcp` を `go build`、の順です(リリースと同じ付け方)。
-ビルドが通ったら、インストール先から起動している3つを終わらせてから(起動中の exe は上書きできないため)、exe をコピーします。
+リポジトリのフォルダで実行すると、画面のアプリ・aibow-server・aibow-mcp・aibow-cli の4つを `_cmd/aibow/bin` に作り、インストール先へコピーします。
+画面のパッケージが無ければ `npm install` → `wails3 build`(画面は `web/dist/app` に出る)→ その画面を埋め込む `aibow-server` と、`aibow-mcp`・`aibow-cli` を `go build`、の順です(リリースと同じ付け方)。
+ビルドが通ったら、インストール先から起動している4つを終わらせてから(起動中の exe は上書きできないため)、exe をコピーします。
 
 - インストール先は、次の「自分の PC にインストールする」の `_cmd/aibow/Taskfile.local.yml` の `DEPLOY_DEST` から読みます(`local:install` と同じ場所)。このファイルが無ければ、ビルドだけで終わります
 - `-lib` を付けると、llama.cpp の DLL(`Taskfile.local.yml` の `LIB_SRC`)もインストール先の `lib\` へコピーします(変わったファイルだけ)。llama.cpp の版を上げたときに使います
@@ -126,7 +126,7 @@ gofmt -l .                                       # 整形が必要なファイ�
 go test ./...                                    # ルートのモジュールのテスト(モデル不要)
 (cd _cmd/aibow && go test .)                     # 画面のアプリのテスト(別モジュールなので ./... に入らない)
 (cd _cmd/aibow && wails3 build)                  # バインディング生成 → 画面の型チェックとビルド → Go のビルド
-go vet ./... ./_cmd/aibow ./_cmd/aibow-mcp ./_cmd/aibow-server
+go vet ./... ./_cmd/aibow ./_cmd/aibow-mcp ./_cmd/aibow-server ./_cmd/aibow-cli
 ```
 
 アプリを起動して確かめるときの手順と項目は [_docs/testing.md](_docs/testing.md) にあります。
@@ -147,9 +147,9 @@ wails3 task local:deploy
 2. そのバージョンがリリース済み(`v0.1.0` のタグがある)なら、patch を1つ上げる(0.1.0 → 0.1.1)
 3. `version` の値を、`build/config.yml`・`frontend/package.json`・`frontend/package-lock.json`・exe に焼き込むバージョン情報(`build/windows/info.json` など)に反映する
    (`go run _cmd/version.go` → `npm install --package-lock-only` → `wails3 update build-assets -name aibow -binaryname aibow`)
-4. `go run _cmd/install.go -build-only` で `aibow.exe`・`aibow-server.exe`(画面を埋め込む)・`aibow-mcp.exe` を `bin\` に作る(上の「全部をビルドしてインストールする」)
+4. `go run _cmd/install.go -build-only` で `aibow.exe`・`aibow-server.exe`(画面を埋め込む)・`aibow-mcp.exe`・`aibow-cli.exe` を `bin\` に作る(上の「全部をビルドしてインストールする」)
 5. 3 で変わったファイルだけをコミットする(作業中の他の変更は巻き込まない)
-6. `bin\` の exe(`aibow.exe`・`aibow-server.exe`・`aibow-mcp.exe`)と `lib\` をインストール先へコピーする(`lib\` は変わったファイルだけ)
+6. `bin\` の exe(`aibow.exe`・`aibow-server.exe`・`aibow-mcp.exe`・`aibow-cli.exe`)と `lib\` をインストール先へコピーする(`lib\` は変わったファイルだけ)
 
 タグは打ちません。`v0.1.1` のようなタグは、正式にリリースしたときに GitHub Actions が打ちます(次の「リリースする」)。
 
@@ -181,7 +181,7 @@ wails3 task local:deploy DEPLOY_DEST="D:/tmp/aibow"
 `main` への PR をマージすると、それが正式なリリースになります(main は保護して、PR でしか入れないようにします)。
 
 1. `versionup.yml`:版を決め(リリース済みなら patch を1つ上げる)、ビルド情報が変われば `chore: version …` の PR を作ってマージし、`v0.1.1` のようなタグを打つ
-2. `release.yml`:タグの push で動き、Windows・Linux・macOS で aibow・aibow-server・aibow-mcp を作って zip にし、GitHub のリリースの**下書き**を作る
+2. `release.yml`:タグの push で動き、Windows・Linux・macOS で aibow・aibow-server・aibow-mcp・aibow-cli を作って zip にし、GitHub のリリースの**下書き**を作る
 3. 下書きの zip を確かめてから、GitHub の画面で公開する
 
 先に PAT をリポジトリの secret `MY_GITHUB_TOKEN` に登録しておきます(手順は [_docs/deploy.md](_docs/deploy.md) の「PAT を用意する」)。

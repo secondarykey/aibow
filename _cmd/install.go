@@ -6,18 +6,18 @@
 //	go run _cmd/install.go -lib          llama.cpp の DLL(lib)もコピーする(llama.cpp の版を上げたとき)
 //	go run _cmd/install.go -build-only   ビルドだけ(_cmd/aibow/bin に作るまで。Taskfile.local.yml の deploy・install が使う)
 //
-// 画面のアプリ(aibow)・aibow-server・aibow-mcp の3つを、画面から順に作って _cmd/aibow/bin に置く。
+// 画面のアプリ(aibow)・aibow-server・aibow-mcp・aibow-cli の4つを、画面から順に作って _cmd/aibow/bin に置く。
 // 順番に意味がある:
 //
 //  1. 画面のパッケージ(node_modules)が無ければ npm install する
 //  2. wails3 build … バインディングの生成 → 画面のビルド(web/dist/app)→ 画面のアプリの exe
 //  3. aibow-server … 2 の画面(web/dist/app)を埋め込むので、必ず 2 の後に作る(先に作ると古い画面が入る)
-//  4. aibow-mcp
+//  4. aibow-mcp・aibow-cli(画面を埋め込まないので、順番は問わない)
 //
 // 3 と 4 は、リリース(.github/workflows/release.yml)と同じく C コンパイラなしで -trimpath -ldflags="-w -s" を付ける
 // (コンソールのアプリなので -H windowsgui は付けない)。go build なので、名乗る版は version のまま(+dev は付かない)。
 //
-// ビルドの後、インストール先から起動している3つを終わらせて(起動中の exe は上書きできないため)、exe をコピーする。
+// ビルドの後、インストール先から起動している4つを終わらせて(起動中の exe は上書きできないため)、exe をコピーする。
 // インストール先は、各自の _cmd/aibow/Taskfile.local.yml の DEPLOY_DEST(local:install と同じ場所)から読む。
 // インストール先はその PC の事情なので、リポジトリには書かない(Taskfile.local.yml は Git に入れない個人用のファイル)。
 // Taskfile.local.yml が無ければ(worktree など)、ビルドだけにする。止めるのはビルドが通ってから(失敗したときに使えないままにしないため)。
@@ -59,6 +59,7 @@ const (
 var tools = []struct{ pkg, name string }{
 	{"./_cmd/aibow-server", "aibow-server"},
 	{"./_cmd/aibow-mcp", "aibow-mcp"},
+	{"./_cmd/aibow-cli", "aibow-cli"},
 }
 
 func main() {
@@ -176,7 +177,7 @@ func buildApp() error {
 	return nil
 }
 
-// buildTool はコンソールのアプリを bin に作る。リリースと同じ付け方にする(release.yml の「Build aibow-server and aibow-mcp」)。
+// buildTool はコンソールのアプリを bin に作る。リリースと同じ付け方にする(release.yml の「Build aibow-server, aibow-mcp and aibow-cli」)。
 func buildTool(pkg, file string) (string, error) {
 	out := filepath.Join(binDir, file)
 	step(fmt.Sprintf("%s をビルドします(go build)", strings.TrimPrefix(pkg, "./_cmd/")))
@@ -333,7 +334,7 @@ func deploy(t *target, files []string, withLib bool) error {
 	return nil
 }
 
-// stopRunning は、インストール先から起動している aibow・aibow-server・aibow-mcp を終わらせる(Windows では起動中の exe を上書きできないため)。
+// stopRunning は、インストール先から起動している aibow・aibow-server・aibow-mcp・aibow-cli を終わらせる(Windows では起動中の exe を上書きできないため)。
 // 名前だけで止めると、wails3 dev・go run・worktree で動かしているものまで止めてしまうので、exe の場所で絞る。
 // Windows 以外は止めない(動いている exe でも、下の copyFile のように名前を付け替えれば置き換えられる)。
 func stopRunning(dest string) error {
@@ -346,7 +347,7 @@ func stopRunning(dest string) error {
 	}
 	// 止めた exe の名前を1行ずつ出す。Wait-Process で、終わって exe を放すまで待つ
 	script := `$dest = $env:AIBOW_INSTALL_DEST.TrimEnd('\') + '\'; ` +
-		`$p = @(Get-Process aibow, aibow-server, aibow-mcp -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dest, [StringComparison]::OrdinalIgnoreCase) }); ` +
+		`$p = @(Get-Process aibow, aibow-server, aibow-mcp, aibow-cli -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($dest, [StringComparison]::OrdinalIgnoreCase) }); ` +
 		`$p | ForEach-Object { '  ' + $_.Name + '(PID ' + $_.Id + ')' }; ` +
 		`$p | Stop-Process -Force; $p | Wait-Process -Timeout 15 -ErrorAction SilentlyContinue; exit 0`
 	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", script)

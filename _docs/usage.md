@@ -279,7 +279,7 @@ aibow のツール(時刻・計算・ファイルの読み書き・コマンド)
 ```bash
 go build -o aibow-mcp.exe ./_cmd/aibow-mcp
 ```
-画面のアプリ・aibow-server と一緒に作るなら `go run _cmd/install.go -build-only` です(3つとも `_cmd/aibow/bin` に入ります。`-build-only` を外すとインストール先へもコピーします。[DEVELOPMENT.md](../DEVELOPMENT.md) の「全部をビルドしてインストールする」)。
+画面のアプリ・aibow-server・aibow-cli と一緒に作るなら `go run _cmd/install.go -build-only` です(4つとも `_cmd/aibow/bin` に入ります。`-build-only` を外すとインストール先へもコピーします。[DEVELOPMENT.md](../DEVELOPMENT.md) の「全部をビルドしてインストールする」)。
 
 ```
 aibow-mcp [-fetch] [-log-level <レベル>] [作業フォルダ]
@@ -789,6 +789,7 @@ aibow-server は「どこから来たか」で、ログインなし(`login: fals
 ```bash
 go build -o aibow-cli.exe ./_cmd/aibow-cli
 ```
+画面のアプリ・aibow-server・aibow-mcp と一緒に作るなら `go run _cmd/install.go -build-only` です(4つとも `_cmd/aibow/bin` に入ります)。リリースの zip にも入っています。
 
 たとえば、Claude Code を次のように呼んでいたなら、
 

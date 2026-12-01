@@ -43,7 +43,7 @@ Ollama が保存したファイルを aibow が直接読むので、Ollama は�
 | `mcp/internal/` | MCP のクライアントとサーバーの両方で使う部分 |
 | `internal/proc/` | 起動したプロセスを、子プロセスまでまとめて止める仕組み(コマンドのツールと MCP のサーバーで使う) |
 | `internal/secret/` | 手元に置くアプリ用のトークンを、Windows の DPAPI で包む(標準の `syscall` で `crypt32.dll` を呼ぶ。Windows 以外は包まない。0019) |
-| `internal/appversion/` | aibow-mcp と aibow-server が名乗るバージョン。`_cmd/aibow/version` の写し(`version`。`go run _cmd/version.go` が書き写す)を埋め込み、`go run` で起動したものは patch を1つ上げて `+dev` を付ける |
+| `internal/appversion/` | aibow-mcp・aibow-server・aibow-cli が名乗るバージョン。`_cmd/aibow/version` の写し(`version`。`go run _cmd/version.go` が書き写す)を埋め込み、`go run` で起動したものは patch を1つ上げて `+dev` を付ける |
 | `log/` | aibow のログ。aibow のコードはここからログを出す。aibow をライブラリとして使う人は `log.SetLogger` で aibow のログの出し先(`*slog.Logger`)を決められる(決めなければ `slog.Default()`) |
 | `config/` | アプリと aibow-server の設定ファイルと環境変数を読む部分。アプリの設定ファイル `settings.json`(手で書く設定。aibow-server のつなぎ先など)の読み込みと、MCP のサーバーを移したあとに `mcpServers` を消す書き直し(`settings.go`)・設定の画面の「サーバー」で決めた aibow-server のつなぎ先 `connection.json` の読み書き(`connection.go`。アプリ用のトークンは `internal/secret` で包む。0019)・aibow-server の設定ファイル `server.json` の読み込み(`server.go`)・`AIBOW_` の環境変数の読み方(`env.go`。誤りをまとめて返す)・ツールの扱いとその PC の既定 `tools.json`(`toolprefs.go`)・設定の画面の「MCP」から足した MCP のサーバー `mcp.json` と `settings.json` に手で書いた分を移す係(`mcp.go`)・ワークスペースの `workspaces.json`(`workspaces.go`)・aibow-server が書く `server-models.json`(`servermodels.go`) |
 | `workspacedirs.go` | 会話の仕組みとワークスペースのつなぎ(`SetWorkspaces`)と、前の作業フォルダ(`work_dir`)を移す `MigrateWorkDirs`。`workspaces.json` の読み書きは `config/workspaces.go` |
@@ -80,7 +80,7 @@ Ollama が保存したファイルを aibow が直接読むので、Ollama は�
 | `_cmd/aibow/build/` / `Taskfile.yml` | `wails3 dev` / `wails3 build` の設定(アプリ名、アイコン、OS ごとのビルド手順) |
 | `_cmd/aibow/version` | アプリのバージョン(唯一の正)。exe に埋め込まれ、タスクバーなどに出るウィンドウ名に入る |
 | `_cmd/version.go` | `version` の値を `build/config.yml` / `frontend/package.json` に書き写す・上げるスクリプト |
-| `_cmd/install.go` | 画面のアプリ・aibow-server・aibow-mcp の3つを、画面から順にビルドして `_cmd/aibow/bin` に置き、インストール先(`_cmd/aibow/Taskfile.local.yml` の `DEPLOY_DEST`)へコピーするスクリプト(`go run _cmd/install.go`。`-lib` で llama.cpp の DLL も、`-build-only` でビルドだけ) |
+| `_cmd/install.go` | 画面のアプリ・aibow-server・aibow-mcp・aibow-cli の4つを、画面から順にビルドして `_cmd/aibow/bin` に置き、インストール先(`_cmd/aibow/Taskfile.local.yml` の `DEPLOY_DEST`)へコピーするスクリプト(`go run _cmd/install.go`。`-lib` で llama.cpp の DLL も、`-build-only` でビルドだけ) |
 | `go.work` | ルートと `_cmd/aibow` の2つのモジュールをまとめる(下の説明を参照) |
 | `_cmd/aibow/lib\` | llama.cpp の DLL(自分で取得。Git には入れない) |
 | `_cmd/aibow/models\` | 自分でダウンロードしたモデル(Git には入れない) |
