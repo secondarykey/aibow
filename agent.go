@@ -190,7 +190,7 @@ func (cs *Conversations) runTurn(ctx context.Context, conv Conversation, history
 		if finish != keepGoing {
 			// この送信の残りだけ、ツールを使わない設定にする(保存はしない)。プロンプトからツールの説明も外れるので、その分も空く
 			log.Infof("会話 %s: %s、次はツールを見せずに答えさせます", conv.ID, finish.reason(repeated.call))
-			conv.Settings.BuiltinOff, conv.Settings.MCPServers = true, nil
+			conv.Settings.BuiltinOff, conv.Settings.MCPServers, conv.Settings.toolsStopped = true, nil, true
 		}
 		if allBroken(r.ToolCalls) {
 			broken++

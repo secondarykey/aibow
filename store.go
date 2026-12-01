@@ -268,6 +268,9 @@ type ConversationSettings struct {
 	// conv は、この設定の会話の ID(worktree の結び付けを引くため。0039)。保存しない(load が入れる)。
 	// 画面から来た設定・新しい会話の画面の設定では空(まだ worktree が無いので、引かなくてよい)
 	conv uuid.UUID
+	// toolsStopped は、ツールを使いすぎたなどで、この送信の残りをツールなしで答えさせるか(agent.go)。保存しない。
+	// ふだんは BuiltinOff と MCPServers を空にすれば足りるが、その回だけのツールの決まり(SetFixedTools)はそれを見ないので、印でも伝える
+	toolsStopped bool
 }
 
 // ContextSize は確保する作業領域の大きさ(トークン数)。

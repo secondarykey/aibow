@@ -133,6 +133,9 @@ type Conversations struct {
 
 	// counts は、数えたトークン数を覚えておく係と、数えた回数・時間(count_cache.go。0069)
 	counts tokenCounter
+
+	// fixed は、その回だけのツールの決まり(aibow-cli。SetFixedTools。0071)。nil なら会話の設定で決める
+	fixed *FixedTools
 }
 
 // pendingConfirm は答えを待っている確認1つ。
