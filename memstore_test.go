@@ -7,6 +7,7 @@ package aibow
 import (
 	"context"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -243,6 +244,36 @@ func (s *memStore) AddMessage(_ context.Context, m StoredMessage) error {
 	defer s.mu.Unlock()
 	s.messages = append(s.messages, m)
 	return nil
+}
+
+// SearchMessages は SQLite と同じ当たり方(質問と答え・ASCII だけ大文字小文字を区別しない部分一致)で、新しい順に探す(0072)
+func (s *memStore) SearchMessages(_ context.Context, q SearchQuery) ([]SearchHit, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []SearchHit{}
+	word := strings.TrimSpace(q.Text)
+	if word == "" {
+		return out, nil
+	}
+	limit := q.Limit
+	if limit <= 0 {
+		limit = SearchLimit
+	}
+	ms := slices.Clone(s.messages)
+	slices.SortFunc(ms, func(a, b StoredMessage) int { return b.ID.Compare(a.ID) })
+	for _, m := range ms {
+		if m.Role != "user" && m.Role != "assistant" {
+			continue
+		}
+		if IndexLike(m.Content, word) < 0 && (!q.Thinking || IndexLike(m.Thinking, word) < 0) {
+			continue
+		}
+		if len(out) == limit {
+			break
+		}
+		out = append(out, NewSearchHit(m, q))
+	}
+	return out, nil
 }
 
 func (s *memStore) DiscardFile(_ context.Context, id uuid.UUID) error {

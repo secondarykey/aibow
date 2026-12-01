@@ -23,6 +23,7 @@ aibow は、ローカルLLMを使ったアプリを**自分で作りながら仕
                                                      aibow/mcp/client ⇄ MCP のサーバー(%APPDATA%\aibow\mcp.json。設定の画面の「MCP」で足す。子プロセス)
 
 MCP のクライアント(Claude Code・aibow など)⇄ 標準入出力 ⇄ aibow-mcp(_cmd/aibow-mcp)= aibow/mcp/server ⇄ aibow/tool
+ほかのアプリ(メモ帳など)⇄ 引数・標準入出力 ⇄ aibow-cli(_cmd/aibow-cli)= aibow/cli ⇄ aibow(ループ・ツール・MCP のクライアントは aibow-cli の PC)⇄ aibow/api/client・aibow/store/remote ⇄ HTTP ⇄ aibow-server(0071。claude -p の置き換え)
 aibow の組み込みのツール: 会話の仕組み ⇄ aibow/mcp/client の Local ⇄ MCP(メモリ内)⇄ aibow/mcp/server ⇄ aibow/tool
 
 OpenAI 互換のクライアント(Cline など)⇄ HTTP(S)(既定は 127.0.0.1。外では API キー)⇄ aibow-server(_cmd/aibow-server)= aibow/api ⇄ aibow/engine
@@ -65,11 +66,13 @@ OpenAI 互換のクライアント(Cline など)⇄ HTTP(S)(既定は 127.0.0.1�
 | `usage/` | aibow-server の使用量(0033。`usage` パッケージ)。生成1回ごとの記録の形と、生成に付ける付箋(呼び出し元・用途・会話・順番待ちを ctx で運ぶ)。何にも依存しない(会話の仕組み・`api`・`api/client`・`ui`・`store` から使う)。記録するのは `_cmd/aibow-server` の記録付きの engine |
 | `mcp/internal/` | MCP のクライアントとサーバーの両方で使う部分(`meta`: `_meta` の名前) |
 | `internal/proc/` | 子プロセスまでまとめて止める仕組み(`tool` の `run_command` と `mcp/client` で使う) |
-| `internal/appversion/` | aibow-mcp と aibow-server が名乗るバージョン(`_cmd/aibow/version` の写しを1つだけ埋め込む。`go run` なら patch +1 と `+dev`)。画面のアプリは別のモジュールなので自分の `appversion.go` を持つ([_docs/deploy.md](_docs/deploy.md)) |
+| `internal/appversion/` | aibow-mcp・aibow-server・aibow-cli が名乗るバージョン(`_cmd/aibow/version` の写しを1つだけ埋め込む。`go run` なら patch +1 と `+dev`)。画面のアプリは別のモジュールなので自分の `appversion.go` を持つ([_docs/deploy.md](_docs/deploy.md)) |
 | `log/` | aibow のログ(`log` パッケージ)。aibow のコードはログをここから出す。土台は wenteasy/log だが、使う人には `slog.Level` と `*slog.Logger` しか見せない。出口はアプリが `Init` で組み、ライブラリとして使う人は `SetLogger(*slog.Logger)` で aibow のログだけ別にできる(決めなければ `slog.Default()`)。詳しくは [log/AGENTS.md](log/AGENTS.md) |
 | `_cmd/aibow/` | デスクトップアプリ(Wails v3 + React)。別モジュール |
 | `_cmd/aibow-server/` | aibow のサーバーの exe(OpenAI 互換の API。既定は `127.0.0.1` で待ち受け、`-host` で広げるとログインと API キーが要る。HTTPS と自己署名の証明書(`cert`)・利用者のコマンド(`user`)もここ。ステップ10。ステップ8で `aibow-api` から名前を変えた)。引数・設定ファイル(`server.json`)・環境変数を読み、モデルを読み込んで `api` を動かす。ブラウザの会話(`ui` と `server.db`)も同じポートに載せる(ステップ9)。ルートのモジュールに入れている |
 | `_cmd/dev/` | aibow-server を開発で動かす(`go run ./_cmd/dev server`。画面を vite の開発用サーバーから配り、aibow-server を `go run` で動かす)・exe を作る(`build`。画面をビルドしてから `go build`)スクリプト(0021)。画面のビルドを忘れて古い画面が埋め込まれる、をなくす。ルートのモジュールに入れている |
+| `cli/` | aibow-cli の中身(`cli` パッケージ。0071)。引数(`claude -p` にそろえる)・ツールの名前の読み替え・つなぎ先と鍵・会話の仕組みの組み立て・出力の形。画面のアプリのサーバーモードから画面を外した形で、ツールの扱いはその回だけの決まり(`aibow.FixedTools`)で渡す |
+| `_cmd/aibow-cli/` | コマンドラインから非対話でエージェントを動かす exe(0071)。引数を読んでログを組み、`cli.Run` を呼ぶだけ。ルートのモジュールに入れている |
 | `_cmd/aibow-mcp/` | MCP のサーバーの exe(標準入出力)。引数を読んで `mcp/server` を起動するだけ。ルートのモジュールに入れている(Wails を使わないため) |
 | `.github/` | GitHub Actions(main への PR のマージで版を上げてタグを打つ `versionup.yml`・タグの push で3つの OS の zip からリリースの下書きを作る `release.yml`)と、CI が使う Go と Wails の版(`variables`)。仕組みは [_docs/deploy.md](_docs/deploy.md) |
 | `_docs/` | 仕組みごとの説明(下の表)と、機能の仕様(`_docs/features/`)。利用者向けの手順は `setup.md`(準備と起動)・`usage.md`(使い方と設定)・`structure.md`(構成とファイル) |
@@ -105,7 +108,12 @@ OpenAI 互換のクライアント(Cline など)⇄ HTTP(S)(既定は 127.0.0.1�
 ## 作業の進め方
 
 - 残っている課題は `TODO.md`、1つ1つの機能の仕様は `_docs/features/<番号>-<名前>.md` にある。作業を始める前に両方を読む
-- 機能の仕様は、ユーザーが Chat で相談して決めたものを書いた「発注書」。書かれている決定事項に従い、「やらないこと」は先回りして作らない
+- 機能の仕様は、ユーザーが Chat で相談して決めたものを書いた「発注書」。書かれている決定事項に従い、「今回は入れないこと」は先回りして作らない
+  (「今回は入れないこと」は、そのときの範囲の外にしただけ。ユーザーが求めたら、その仕様の決定事項に移して足してよい。説明するときも「しないことにしている」とは言わない。
+  言うなら「0071 では入れなかった `--continue` を、今回入れます」。止めて確かめることではない)
+- 仕様の「しないと決めたこと」(ユーザーが決めた原則)と、このファイルの技術方針は、守る約束。**依頼や作業がそれに反するときは、作業の前にそのことを指摘して確かめる**
+  (黙って従わない・黙って破らない。言うなら「外部の LLM サーバーは使わない、と決めていることに反します(技術方針)。進めますか」。
+  ユーザーが決め直したら、その仕様に誰がいつ決め直したかを書く。2026-12-01、ユーザーの指示)
 - 仕様の「未決事項」は勝手に決めず、案を示してユーザーに確認する。作業中に新しく決めたことは、その仕様のファイルに書き足す
 - 着手したら仕様の「状態」と `TODO.md` の行を 🔧 作業中にする。完了の条件を満たしたら、仕様の「状態」を ✅ 完了にし、`TODO.md` からは行を消す(済んだものは載せない。2026-11-03、ユーザーの指示)。
   確かめずに完了にしたことがあれば、`TODO.md` の「確かめていないこと」に1行足す
@@ -171,9 +179,10 @@ OpenAI 互換のクライアント(Cline など)⇄ HTTP(S)(既定は 127.0.0.1�
 ```bash
 gofmt -l .                       # 整形が必要なファイルを表示(何も出なければ OK。_cmd も含む)
 go test ./...                    # 書式(公式テンプレートとの一致)、思考とツール呼び出しの振り分け、ツール、エージェントループ、Ollama の目録、会話の仕組み、compact、設定の引き継ぎ、SQLite(マイグレーション)のテスト(モデル不要)
+go test ./_cmd/aibow-server ./_cmd/aibow-mcp ./_cmd/dev  # aibow-server などのテスト(設定の強さの順・管理者の API など。_ で始まるフォルダは ./... に入らない)
 (cd _cmd/aibow && go test .)     # 画面のアプリのテスト(起動のときの設定・aibow-server のつなぎ先。別モジュールなので ./... に入らない)
 (cd _cmd/aibow && wails3 build)  # バインディング生成 → 画面の型チェックとビルド(tsc + vite)→ Go のビルド
-go vet ./... ./_cmd/aibow ./_cmd/aibow-mcp ./_cmd/aibow-server  # よくある間違いを静的チェック(./... は _cmd を含まないので並べる)
+go vet ./... ./_cmd/aibow ./_cmd/aibow-mcp ./_cmd/aibow-server ./_cmd/aibow-cli  # よくある間違いを静的チェック(./... は _cmd を含まないので並べる)
 ```
 
 画面のビルド結果は共有のパッケージ `web/`(`web/dist/app`。Git には入れない)に出て、`_cmd/aibow` と `_cmd/aibow-server` が埋め込みます。画面をビルドしていなくても `go vet` / `go build` は通ります(「画面がビルドされていません」と出すだけの `web/dist/index.html` が入る)。画面を確かめるとき・exe を作るときは、先に `wails3 build` で画面をビルドします。aibow-server は `go run ./_cmd/dev server`(画面は vite から配る)・`go run ./_cmd/dev build`(画面をビルドしてから exe を作る)を使う(0021)。

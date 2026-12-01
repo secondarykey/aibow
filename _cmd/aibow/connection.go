@@ -455,7 +455,7 @@ func deviceName() string {
 
 // sameServer は、2つのつなぎ先が同じか(後ろの / と /v1 の違いは同じとみなす)。
 func sameServer(a, b string) bool {
-	return a != "" && apiclient.New(a).URL() == apiclient.New(b).URL()
+	return config.SameServerURL(a, b)
 }
 
 // sourceLabel は、つなぎ先を決めた場所(ログに出す)。

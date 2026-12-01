@@ -778,6 +778,31 @@ export interface ReplyStats {
 }
 
 /**
+ * SearchHit は当たった発言1件。新しい発言の順に並ぶ。
+ * 
+ * 抜き出しは、当たった語の前(Before)・語(Match)・後ろ(After)に分けて返す。画面は HTML を組み立てずに、Match だけを強調して描く。
+ * 位置と長さで返さないのは、Go の文字(ルーン)と JavaScript の文字列の数え方(UTF-16)が、絵文字などでずれるため
+ */
+export interface SearchHit {
+    "conversation_id": uuid$0.UUID;
+    "message_id": uuid$0.UUID;
+
+    /**
+     * user / assistant
+     */
+    "role": string;
+
+    /**
+     * SearchContent か SearchThinking
+     */
+    "field": string;
+    "before": string;
+    "match": string;
+    "after": string;
+    "created_at": string;
+}
+
+/**
  * SharedRead は、ほかの人の会話を読んだもの(読むだけ。0018 の 11-2)。
  */
 export interface SharedRead {

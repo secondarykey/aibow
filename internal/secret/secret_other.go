@@ -2,7 +2,7 @@
 
 package secret
 
-// secret_other.go: Windows 以外。包まずにそのまま返す(mac の Keychain・Linux の Secret Service は作っていない。0019 のやらないこと)。
+// secret_other.go: Windows 以外。包まずにそのまま返す(mac の Keychain・Linux の Secret Service は作っていない。0019 の今回は入れないこと)。
 
 // Supported は、この OS で包めるか。
 const Supported = false

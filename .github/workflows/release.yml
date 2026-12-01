@@ -3,7 +3,7 @@
 # 動くのは、versionup.yml が PAT でタグを push したとき(手でタグを push しても動く)。
 # GITHUB_TOKEN で push したタグではほかのワークフローが起動しないので、versionup.yml は PAT で push する(wails3 スキルの「PAT が必要な理由」)。
 #
-# zip に入れるのは aibow(画面のアプリ)・aibow-server・aibow-mcp の3つ。llama.cpp の DLL(lib)は入れない
+# zip に入れるのは aibow(画面のアプリ)・aibow-server・aibow-mcp・aibow-cli の4つ。llama.cpp の DLL(lib)は入れない
 # (GPU に合う版を各自が README の手順で取ってくるため)。
 name: Release
 
@@ -107,13 +107,13 @@ jobs:
             wails3 build
           fi
 
-      - name: Build aibow-server and aibow-mcp
+      - name: Build aibow-server, aibow-mcp and aibow-cli
         # aibow-server は上で作った画面(web/dist/app)を埋め込むので、画面のアプリの後に作る。
         # local:deploy と同じく、C コンパイラなしで -trimpath -ldflags="-w -s"(コンソールのアプリなので -H windowsgui は付けない)
         shell: bash
         env:
           CGO_ENABLED: '0'
-        run: go build -trimpath -buildvcs=false -ldflags="-w -s" -o _cmd/aibow/bin/ ./_cmd/aibow-server ./_cmd/aibow-mcp
+        run: go build -trimpath -buildvcs=false -ldflags="-w -s" -o _cmd/aibow/bin/ ./_cmd/aibow-server ./_cmd/aibow-mcp ./_cmd/aibow-cli
 
       - name: Archive build results
         shell: bash
@@ -121,7 +121,7 @@ jobs:
           ZIP_NAME="aibow-${VERSION}_${GOOS}_${GOARCH}.zip"
           BIN=_cmd/aibow/bin
           mkdir -p _archive
-          cp "$BIN/aibow-server$GOEXE" "$BIN/aibow-mcp$GOEXE" _archive/
+          cp "$BIN/aibow-server$GOEXE" "$BIN/aibow-mcp$GOEXE" "$BIN/aibow-cli$GOEXE" _archive/
           if [ "${{ runner.os }}" = "macOS" ]; then
             # .app は拡張属性・シンボリックリンク・署名を保つため cp / zip ではなく ditto を使う
             ditto "$BIN/aibow.app" _archive/aibow.app

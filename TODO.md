@@ -15,7 +15,6 @@ aibow に残っている課題の一覧(入口)。ルールと全体の構成は
 | ⬜ | コーディングエージェントとして洗練する(worktree では確認なしで書き、本体へは確認する・決めたコマンドは聞かない・テストで落ちたら直すループなど) | [検討メモ](_docs/backlog-coding-agent.md) |
 | ⬜ | コマンドの出力を途中から見せる(go test などの実行中に、出力を流して見せる) | [検討メモ](_docs/backlog.md#コマンドの出力を途中から見せる) |
 | ⬜ | 裏で要約する(返事を書き終えたあと、次に備えて2つ目の作業領域で要約しておく) | [検討メモ](_docs/backlog.md#裏で要約する) |
-| ⬜ | 会話の検索(部分一致・全文検索・意味の近さ) | [0003-search.md](_docs/features/0003-search.md)(検討メモ) |
 | ⬜ | KV キャッシュの使い回しを良くする | [検討メモ](_docs/backlog.md#kv-キャッシュの使い回しを良くする) |
 
 ## ツールと MCP
@@ -79,3 +78,6 @@ C(0040)と I(0028)は OK / NG を決めずに**確認済み扱い**にした(再
 | ⬜ | MCP のサーバーの説明:説明を渡す本物のサーバーを会話で選ぶと、会話の設定の画面の「モデルに渡した文字列」のいちばん後ろに「# MCP server instructions」が入り、モデルが説明どおりにツールを使う | [0066-mcp-instructions.md](_docs/features/0066-mcp-instructions.md) |
 | ⬜ | アプリからサーバーのワークスペースを使う(古い版との組み合わせ):新しいアプリを古い aibow-server につなぐと手元のワークスペースのまま知らせが出る(文がこれでよいか見る)・新しい aibow-server に戻すと会話に保存した手元のワークスペースは使われない・古いアプリは何も変わらない(手順書の 2〜4) | [0067-server-workspaces-from-app.md](_docs/features/0067-server-workspaces-from-app.md) の完了の条件 5・未決事項 3 |
 | ⬜ | 高速化(1)の描き直し:React の開発者ツール(「描き直しを光らせる」)で、生成中に過去の吹き出しとコードブロックが光らない(生成中の返事だけが光る) | [0068-speed-1.md](_docs/features/0068-speed-1.md) の完了の条件 2 |
+| ⬜ | 大きなソースを分けた(0070):いつもの使い方で画面を触って、前と変わりが無い(見た目・送信・設定の画面の開け閉め・一覧) | [0070-split-large-sources.md](_docs/features/0070-split-large-sources.md) の完了の条件 6 |
+| ⬜ | 本文で探す(古い版との組み合わせ):新しいアプリを古い aibow-server につなぐと、一覧の「本文に当たった会話」に「この aibow-server では本文を探せません(更新すると探せます)」と出る(テストだけで、画面では見ていない) | [0072-search-messages.md](_docs/features/0072-search-messages.md) の完了の条件 3 |
+| ⬜ | aibow-cli:aibow-server(127.0.0.1・ログインなし)を起動して `aibow-cli -p "今何時?" --allowedTools get_current_time` が時刻を含む答えを書き、終了コード 0 で終わる。メモ帳から `claude` の代わりに呼んでメモを編集できる | [0071-cli.md](_docs/features/0071-cli.md) の完了の条件 1・10 |

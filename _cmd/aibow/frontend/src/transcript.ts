@@ -24,6 +24,7 @@ export interface ToolView {
 
 // ツールを呼んだ回(エージェントループの途中の1回分)の表示: 思考 → 答え → カード
 export interface StepView {
+  msgId?: string; // 保存された発言の ID(本文の検索で当たった発言へ飛ぶ印。0072)
   thinking: string;
   thinkLabel: string;
   content: string;
@@ -45,6 +46,7 @@ export interface AssistantView {
   cutoffHint?: boolean;  // 打ち切りの対処のヒントを出すか
   stats?: string;        // 統計行
   createdAt?: string;    // 返事を保存した時刻(= 書き終えた時刻。Go の time.Time が RFC 3339 の文字列で届く)
+  finalId?: string;      // 最後の回(答え)の保存された発言の ID(本文の検索で当たった発言へ飛ぶ印。0072)。生成中は無い
 
   // 要約(compact の summary)。返事の前や「今すぐ要約」で、同じ吹き出しの中に要約の文を流す
   summarizing?: boolean; // 要約を作っている途中か(停止ボタンは要約だけを止める)
@@ -172,6 +174,7 @@ export function turnView(ms: StoredMessage[]): AssistantView {
   for (const m of ms) {
     if (m.role === "assistant" && m.tool_calls?.length) {
       steps.push({
+        msgId: m.id,
         thinking: m.thinking,
         thinkLabel: thinkLabel(m.stats?.think_sec ?? 0),
         content: m.content,
@@ -244,6 +247,7 @@ export function replyView(m: StoredMessage): AssistantView {
     thinkLabel: thinkLabel(s?.think_sec ?? 0),
     content: m.content,
     createdAt: m.created_at,
+    finalId: m.id,
   };
   if (s?.no_answer) {
     // 答えが出なかった回は、content に理由の文が入っている(モデルにもこの文が渡る)

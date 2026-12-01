@@ -327,6 +327,9 @@ func (cs *Conversations) ServerFolderName(set ConversationSettings, folder strin
 // (この PC に無いワークスペースなら空。0035)、aibow-server のブラウザの会話では、プロファイルで配られたサーバーのワークスペースのメインのフォルダ(無ければ空。0065)。
 // 前の作業フォルダ(WorkDir)は使わない(この PC にあるものは起動したときにワークスペースに移している。MigrateWorkDirs)。
 func (cs *Conversations) workDir(set ConversationSettings) string {
+	if cs.fixed != nil {
+		return tool.MainFolder(cs.fixed.Folders).Path // その回だけのフォルダ(aibow-cli の --add-dir。fixedtools.go)
+	}
 	if cs.noWorkDir {
 		w, _ := cs.serverWorkspaceOf(set)
 		return w.MainFolder().Path
@@ -348,6 +351,9 @@ func (cs *Conversations) workDir(set ConversationSettings) string {
 // toolFolders は、ファイルのツールが扱うフォルダの組。アプリでは会話のワークスペースのフォルダ全部(0035 の段2)、
 // ブラウザの会話ではサーバーのワークスペースのフォルダ全部(0065 の決定事項 2・12。ツールの中は同じで、フォルダの組を渡すだけ)。無ければ空。
 func (cs *Conversations) toolFolders(set ConversationSettings) []tool.Folder {
+	if cs.fixed != nil {
+		return slices.Clone(cs.fixed.Folders)
+	}
 	if cs.noWorkDir {
 		w, ok := cs.serverWorkspaceOf(set)
 		if !ok {

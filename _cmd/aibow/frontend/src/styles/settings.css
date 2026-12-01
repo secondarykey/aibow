@@ -1,0 +1,322 @@
+/* 画面の CSS は main.tsx が import する順(base → chat → list → settings → composer → profile → login-share)に並べる。
+   同じ強さのルールは後に書いたものが勝つので、順を変えると見た目が変わる(0070。分ける前の style.css の上から順に切っただけ)。
+   ここ: 設定・管理・会話の設定の画面(タブ・保存・ツール・モデル・利用者・MCP・ワークスペース・サーバー) */
+
+/* 設定・管理・会話の設定の画面を包む箱(エラーを次の操作で消すための受け口。App.tsx)。並べ方には入らない */
+.op-scope { display: contents; }
+/* 設定の画面: チャットの代わりに会話の場所に出す。中身はチャットと同じく真ん中の列にそろえる */
+.settings-view {
+  flex: 1; min-width: 0; overflow-y: auto; background: var(--panel); font-size: 13px;
+  border-right: var(--edge-gap) solid transparent;
+}
+.settings-inner { max-width: 720px; margin: 0 auto; padding: 16px 16px 32px; }
+.settings-header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.settings-header h1 { font-size: 16px; margin: 0; flex: 1; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.settings-header .back { display: flex; align-items: center; gap: 6px; }
+/* 管理の画面(0063 の決定事項 3・14):上の端に注意の色の細い帯と、見出しの前の盾。設定・会話の設定の画面には付けない(色の意味を薄めないため) */
+.settings-view.admin { border-top: 3px solid var(--warn); }
+.settings-header h1 .admin-mark { align-self: center; flex-shrink: 0; color: var(--warn); }
+/* 効く範囲の帯(0063 の決定事項 5・6)。見出し(タブがあればタブ)のすぐ下に、控えめな1行で出す。管理の画面では注意の色 */
+.scope-note {
+  display: flex; gap: 6px; margin: 0 0 12px; padding: 6px 10px; border-radius: 6px;
+  font-size: 12px; line-height: 1.6; color: var(--muted);
+  background: var(--bg); border-left: 3px solid var(--border);
+}
+.scope-note .icon { flex-shrink: 0; margin-top: 3px; }
+.scope-note.admin { background: color-mix(in srgb, var(--warn) 8%, transparent); border-left-color: var(--warn); }
+.scope-note.admin .icon { color: var(--warn); }
+/* 設定の画面のタブ(基本設定 / 会話)。選んでいるタブに下線を引く */
+.settings-tabs { display: flex; gap: 4px; margin-bottom: 12px; border-bottom: 1px solid var(--border); }
+.settings-tab {
+  border: none; border-bottom: 2px solid transparent; border-radius: 0; background: transparent;
+  padding: 6px 14px; margin-bottom: -1px; font-size: 13.5px; color: var(--muted);
+}
+.settings-tab:hover { color: var(--text); }
+.settings-tab.current { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.settings-view .msg.error { margin-bottom: 10px; }
+.settings-view h2 { font-size: 14px; margin: 8px 0 6px; display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.settings-view h2.section { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); }
+/* 「モデルに渡した文字列」の見出しの後ろの書式の名前(0026) */
+/* 会話の設定の「モデルに渡した文字列」(0056)。見出しの区切りは h2.section と同じ形。見出しを押すと開け閉め */
+.last-prompt-box { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border); }
+.last-prompt-box > summary { cursor: pointer; display: flex; align-items: baseline; gap: 6px; }
+.last-prompt-box > summary::-webkit-details-marker { display: none; }
+.last-prompt-box > summary::before { content: "▸"; color: var(--muted); font-size: 12px; }
+.last-prompt-box[open] > summary::before { content: "▾"; }
+.last-prompt-box > summary h2 { margin: 0; }
+.prompt-format { margin-left: 8px; color: var(--muted); font-size: 13px; font-weight: normal; }
+.settings-target {
+  font-weight: normal; font-size: 12.5px; color: var(--muted); min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.settings-view label { display: block; margin: 12px 0 4px; color: var(--muted); }
+.settings-view label.check { display: flex; align-items: center; gap: 6px; color: var(--text); }
+.settings-view code { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; }
+.settings-view textarea, .settings-view input[type=range], .settings-view input[type=number], .settings-view select { width: 100%; }
+.settings-view input[type=text], .settings-view input[type=email], .settings-view input[type=password] { width: 100%; }
+.settings-view input[type=number], .settings-view input[type=text], .settings-view input[type=email], .settings-view input[type=password], .settings-view select {
+  font: inherit; font-size: 13px; padding: 5px 6px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+}
+.settings-view button.make-default, .settings-view button.apply { margin-top: 12px; }
+/* 確定式の画面の「保存」「キャンセル」(0053)。設定の画面のスクロールする場所(.settings-view)の下に貼り付ける。
+   変えているあいだだけ上に線と影を付けて、保存していない変更があることを見せる(欄ごとの印は付けない) */
+.save-bar {
+  position: sticky; bottom: 0; z-index: 5; display: flex; gap: 8px; justify-content: flex-end;
+  margin-top: 16px; padding: 10px 0; background: var(--panel); border-top: 1px solid var(--border);
+}
+.save-bar .save-scope { align-self: center; font-size: 12px; color: var(--warn); } /* ほかの人に効く保存の添え書き(0063 の決定事項 8) */
+.save-bar.dirty { box-shadow: 0 -4px 12px rgba(0, 0, 0, .08); border-top-color: var(--accent); }
+/* 保存していない変更の知らせ(0053)。画面全体を覆って、選ぶまでほかを押させない */
+.unsaved-overlay {
+  position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, .32);
+}
+.unsaved-dialog {
+  min-width: 320px; max-width: calc(100vw - 48px); padding: 16px 18px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--panel); box-shadow: 0 8px 32px rgba(0, 0, 0, .3); font-size: 13px;
+}
+.unsaved-dialog p { margin: 0 0 14px; }
+.unsaved-actions { display: flex; gap: 8px; justify-content: flex-end; }
+/* ツール: グループ(ローカル / MCP のサーバー)ごとに「使う」のチェック。使うグループだけ、ツールの一覧を字下げして開く。
+   説明は1行で切って、マウスを乗せると全部出す */
+.tool-group { margin: 6px 0 6px 20px; }
+.tool-group-head { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.settings-view .tool-group-head label.check { margin: 0; }
+.tool-group-name { font-weight: 600; }
+/* チェックを外したグループの ▶(畳んだ一覧を開く)。チェックしたグループは ▶ の代わりに同じ幅を空けて、名前の位置をそろえる */
+.tool-open { display: inline-flex; padding: 2px; margin-left: -20px; width: 18px; border-color: transparent; background: transparent; color: var(--muted); }
+.tool-open:hover { color: var(--text); }
+.tool-group:not(.on) .tool-group-name { color: var(--muted); font-weight: 400; }
+.tool-count { color: var(--muted); font-size: 12px; }
+.tool-reload { display: inline-flex; padding: 2px 4px; border-color: transparent; background: transparent; color: var(--muted); }
+.tool-reload:hover:not(:disabled) { color: var(--text); }
+.tool-reload .spin { animation: spin 1s linear infinite; }
+.tool-bulk { margin-left: auto; display: flex; gap: 4px; }
+.tool-bulk button { font-size: 12px; padding: 2px 8px; }
+/* ツールの一覧は表の形にして列をそろえる(名前の長さで後ろがずれないように)。
+   列: チェック / 名前 / 確認しない / 理由の枠 / 説明。行(label)は subgrid でこの列を共有し、無いものの列は空けておく。
+   名前の列は内容に合わせるが 40% まで(長い名前は … で切り、マウスを乗せると全部出す) */
+.tool-group-body {
+  margin: 2px 0 10px 7px; padding-left: 16px; border-left: 2px solid var(--border);
+  display: grid; grid-template-columns: auto fit-content(40%) auto auto minmax(0, 1fr); column-gap: 8px; align-items: center;
+}
+.tool-group-body > :not(.tool-item) { grid-column: 1 / -1; }
+.settings-view label.check.tool-item {
+  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center;
+  margin: 0; padding: 3px 0; min-width: 0;
+}
+.tool-item > input { grid-column: 1; margin: 0; }
+.tool-item > code { grid-column: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-item > .tool-confirm { grid-column: 3; justify-self: start; }
+.tool-item > .tool-tag { grid-column: 4; justify-self: start; }
+.tool-item > .tool-desc { grid-column: 5; }
+.tool-desc { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* 「確認しない」の枠(ConfirmChip)。確認しないなら橙で出したまま、そうでなければ行(見出し)にマウスを乗せたときだけ薄く出す */
+.tool-confirm {
+  flex-shrink: 0; font-size: 11px; line-height: 1.4; padding: 0 5px; border-radius: 4px;
+  border: 1px dashed var(--border); background: transparent; color: var(--muted); cursor: pointer;
+}
+.tool-confirm.on { border: 1px solid #d97706; color: #d97706; }
+.tool-item:not(:hover) .tool-confirm:not(.on), .tool-group-head:not(:hover) .tool-confirm:not(.on) { visibility: hidden; }
+/* 会話の設定の画面の「ツール」: 使えない理由の枠と、この会話で使っていないグループのツール(薄く出す) */
+.tool-tag { flex-shrink: 0; font-size: 11px; padding: 0 5px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); font-weight: normal; }
+.tool-item.unused code { color: var(--muted); }
+/* 設定の画面の「ツール」(ブラウザ。aibow-server の既定。0024): グループの見出しに扱いの選択、ツールは 名前 / 扱い / 説明 の3列 */
+.settings-view select.tool-policy { width: auto; padding: 2px 4px; font-size: 12px; }
+.server-tool-list {
+  margin: 2px 0 10px 7px; padding-left: 16px; border-left: 2px solid var(--border);
+  display: grid; grid-template-columns: fit-content(40%) auto minmax(0, 1fr); column-gap: 8px; row-gap: 2px; align-items: center;
+}
+.server-tool-list > .tool-none { grid-column: 1 / -1; }
+.server-tool { display: contents; }
+.server-tool > code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.server-tool.unused > code { color: var(--muted); }
+.tool-settings .tool-none { color: var(--muted); margin: 2px 0; }
+.tool-path { font-size: 11.5px; word-break: break-all; }
+.settings-view textarea {
+  font: inherit; font-size: 13px; padding: 6px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text); resize: vertical;
+}
+.last-prompt {
+  background: var(--code); padding: 8px; border-radius: 6px; font-size: 11.5px;
+  font-family: ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all;
+  max-height: 50vh; overflow-y: auto; margin: 6px 0 0;
+}
+.hint { color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+/* 設定の画面の「モデル」のタブ(ModelSettings.tsx。0015 の 8-4)。
+   モデルの一覧は表の形にして列をそろえる(名前 / 書式 / 出どころ / 大きさ / GPU の層 / 読み込む・降ろす)。行は subgrid でこの列を共有する */
+.model-table {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto auto auto; column-gap: 12px; align-items: center;
+}
+/* aibow-server の管理者には、先頭に「使える」のスイッチの列を足す(0018 の 11-0)。使えないモデルの行は薄くする */
+.model-table.manage { grid-template-columns: auto minmax(0, 1fr) auto auto auto auto auto; }
+.model-row.model-disabled .model-name, .model-row.model-disabled .origin-chip, .model-row.model-disabled .num { opacity: 0.5; }
+/* aibow-server 越しは名前と大きさだけ(出どころ・層の数・読み込む / 降ろすは出さない) */
+.model-table.remote { grid-template-columns: minmax(0, 1fr) auto auto; }
+.model-format.unsupported { opacity: 0.6; }
+.model-table-head { color: var(--muted); font-size: 12px; padding: 2px 0 4px; }
+.model-row {
+  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center;
+  padding: 5px 0; border-top: 1px solid var(--border);
+}
+.model-row .num, .model-table-head.num { text-align: right; }
+.model-name { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-row.loaded .model-name { font-weight: 600; }
+.model-loaded { color: var(--accent); flex-shrink: 0; }
+.origin-chip { font-size: 11px; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); white-space: nowrap; }
+.origin-chip.origin-added { border-color: var(--accent); color: var(--accent); }
+.model-layers { display: flex; align-items: center; gap: 4px; }
+.settings-view .model-layers input[type=number] { width: 64px; padding: 2px 4px; }
+.model-layers button, .model-action button { font-size: 12px; padding: 2px 8px; white-space: nowrap; }
+/* 置き場所。手で決めた場所は錠(表示だけ)、足した場所は × で外せる。見つからない場所は薄く出す */
+.place-row { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid var(--border); min-width: 0; }
+.place-row:first-child { border-top: none; }
+.place-icon { flex-shrink: 0; color: var(--muted); }
+.place-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.place-note { flex-shrink: 0; color: var(--muted); font-size: 12px; }
+.place-row.missing .place-path, .place-row.missing .place-icon { color: var(--muted); }
+.place-lock { flex-shrink: 0; color: var(--muted); margin: 0 5px; }
+.place-remove { display: inline-flex; padding: 2px 4px; border-color: transparent; background: transparent; color: var(--muted); }
+.place-remove:hover { color: var(--text); }
+.place-add { display: flex; gap: 6px; margin-top: 8px; }
+.settings-view .place-add input[type=text] { flex: 1; width: auto; min-width: 0; }
+.place-add button { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+/* 管理の画面の並列数と作業領域(ServerConfig.tsx。0061)。名前と入力欄の2列。変えられない値は錠(理由は吹き出し) */
+.server-run { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; column-gap: 16px; row-gap: 6px; }
+.server-run > label, .server-run-key { color: var(--muted); }
+.server-run-value { display: inline-flex; align-items: center; gap: 6px; }
+.settings-view .server-run input[type=number] { width: 120px; }
+.server-run-pending { margin-top: 8px; }
+/* サーバーのワークスペースを足す欄(0061・0065)。名前の欄は狭く */
+.folder-name { flex-shrink: 0; font-weight: 600; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-view .place-row .folder-path-input { flex: 1; width: auto; min-width: 0; }
+.place-row button { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.settings-view .place-add input.folder-name-input { flex: 0 1 160px; }
+/* 設定の画面の「利用者」のタブ(UserSettings.tsx。0018 の 11-0・0031)。一覧(行は .model-row の subgrid)+ 行を押すと下に詳細 */
+.user-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.user-toolbar .spacer { flex: 1; }
+.settings-view .user-toolbar input.user-search { width: 200px; }
+.user-create { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.segmented { display: inline-flex; }
+.segmented button { font-size: 12px; padding: 3px 8px; border-radius: 0; margin-left: -1px; white-space: nowrap; }
+.segmented button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.segmented button:last-child { border-radius: 0 6px 6px 0; }
+.segmented button.current { background: var(--accent); color: #fff; border-color: var(--accent); position: relative; }
+/* 列は ID / 名前 / 状態 / 最後に使った日 / 作成日 / 会話(0056 で ID と名前を分けた)。ID は短いので中身の幅、名前が残りを使う */
+.user-table { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto auto auto auto; column-gap: 12px; align-items: center; }
+.user-display { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-view input.display-name { width: 240px; }
+/* アカウントのタブ(AccountSettings.tsx。0031) */
+.account-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; row-gap: 8px; align-items: center; }
+.account-rows .user-field-label { width: auto; }
+.account-name { display: flex; align-items: center; gap: 6px; }
+.segmented.user-view { margin-bottom: 8px; }
+/* 使用量(UsageSettings.tsx。0033)。表は利用者の一覧と同じ形(名前 / 回数 / GPU の秒数 / 生成トークン) */
+.usage-table { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 16px; align-items: center; }
+/* 利用者ごとの表は、名前の列を ID と名前の2列にする(利用者の表と同じ。0056) */
+.usage-table.people { grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto auto auto; }
+.segmented.usage-periods { margin-bottom: 8px; }
+/* グループ(GroupSettings.tsx。0031 の段4)。一覧は利用者の一覧と同じ形(名前 / 長 / 人数 / 共有) */
+.group-table { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; column-gap: 12px; align-items: center; margin-top: 8px; }
+.group-members { display: flex; flex-direction: column; gap: 6px; }
+.user-groups { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.user-groups select { width: auto; font-size: 12px; padding: 2px 4px; }
+.pick-chip.leader { border-color: var(--warn); }
+.pick-leader { display: inline-flex; padding: 1px 2px; border: none; background: transparent; color: var(--muted); opacity: .4; }
+.pick-leader.on { color: var(--warn); opacity: 1; }
+.pick-leader:hover { opacity: 1; }
+.pick-chip.leader .icon { color: var(--warn); }
+.user-sort { display: inline-flex; align-items: center; gap: 2px; border: none; background: transparent; text-align: left; cursor: pointer; }
+.user-sort.num { justify-content: flex-end; }
+.user-sort.current { color: var(--text); }
+.user-row { width: 100%; border: none; border-top: 1px solid var(--border); border-radius: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.user-row:hover { background: rgba(127, 127, 127, .08); }
+.user-row.current { background: rgba(127, 127, 127, .15); }
+/* 無効の人は行ごと薄くする(0060 の未決事項 2) */
+.user-row.user-disabled > * { opacity: 0.5; }
+.user-states { display: flex; gap: 4px; flex-wrap: wrap; }
+.user-date { color: var(--muted); font-size: 12px; }
+.user-detail { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.user-detail-head { display: flex; align-items: center; gap: 8px; }
+.user-detail-head h2.section { margin: 0; padding-top: 0; border-top: none; }
+.user-detail-head .spacer { flex: 1; }
+.user-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.user-field-label { width: 6em; flex-shrink: 0; color: var(--muted); font-size: 13px; }
+.user-field-value { font-size: 13px; }
+.user-field-value.expired { color: var(--error); }
+.user-field button { font-size: 12px; padding: 2px 8px; }
+.user-field .confirm-text { color: var(--error); font-size: 12px; }
+.user-sub { margin: 14px 0 4px; font-size: 13px; color: var(--muted); font-weight: normal; }
+.more { align-self: flex-start; margin-top: 4px; font-size: 12px; padding: 2px 8px; }
+.user-remove { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+.user-remove .confirm-text { color: var(--error); font-size: 13px; margin: 0 0 6px; }
+.user-remove-row { display: flex; gap: 6px; }
+.settings-view .user-remove-row input[type=text] { width: 200px; }
+/* 作ったパスワード・API キー。今だけ出す(閉じたらもう見られない) */
+.secret-box {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 8px 10px;
+  border: 1px solid var(--accent); border-radius: 6px; min-width: 0;
+}
+.secret-label { flex-shrink: 0; color: var(--muted); font-size: 12px; }
+.secret-value { flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; font-size: 12px; user-select: all; }
+/* 「MCP」のタブ(McpEditor.tsx。0034)。一覧(名前 / 種類 / つなぎ方 / 印)は利用者の一覧と同じ形で、行を押すと下にフォームを開く */
+.mcp-table { display: grid; grid-template-columns: fit-content(30%) auto minmax(0, 1fr) auto; column-gap: 12px; align-items: center; }
+.mcp-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcp-summary { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); }
+.mcp-row > span:last-child { display: flex; gap: 4px; justify-content: flex-end; }
+.mcp-row.shadowed .mcp-name, .mcp-row.shadowed .mcp-summary { opacity: .5; }
+/* 設定の画面の「ワークスペース」(0035)。一覧は MCP のタブと同じ形(名前 / メインのフォルダ / 印) */
+.workspace-table { grid-template-columns: fit-content(30%) minmax(0, 1fr) auto; }
+.origin-chip svg { vertical-align: -2px; }
+.origin-chip.warn { border-color: var(--error); color: var(--error); }
+/* フォルダの組の編集(段2)。列: メイン / モデルが呼ぶ名前 / パス / 書く / 外す。行は display: contents で表の列を共有する */
+.workspace-folders { display: grid; grid-template-columns: auto 10em minmax(0, 1fr) auto auto; column-gap: 10px; row-gap: 4px; align-items: center; }
+.workspace-folder { display: contents; }
+.settings-view .workspace-folders input.workspace-folder-name { width: 100%; padding: 2px 6px; font-size: 12.5px; }
+/* サーバーのワークスペース(管理の画面。0065)。パスはダイアログで選べない(ブラウザ)ので、打って変える欄にする。一覧は名前 / フォルダの名前 / 使用中 / 印 */
+.settings-view .workspace-folders input.workspace-folder-path-input { flex: 1; width: auto; min-width: 0; padding: 2px 6px; font-size: 12px; font-family: ui-monospace, Consolas, monospace; }
+.server-workspace-table { grid-template-columns: fit-content(30%) minmax(0, 1fr) auto auto; }
+.settings-view .workspace-folders input.workspace-folder-description { grid-column: 2 / -1; width: 100%; padding: 2px 6px; font-size: 12.5px; margin-bottom: 4px; }
+.workspace-folder-path { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.workspace-folder.missing .mcp-summary { text-decoration: line-through; }
+.settings-view .workspace-folders input[type=radio], .settings-view .workspace-folders input[type=checkbox] { margin: 0; }
+.workspace-warn { color: var(--error); flex-shrink: 0; }
+.segmented.mcp-kind { margin-top: 12px; }
+.mcp-kv { display: flex; gap: 6px; align-items: center; margin-top: 4px; }
+.settings-view .mcp-kv input[type=text] { width: 35%; flex-shrink: 0; }
+.settings-view .mcp-kv input[type=password] { flex: 1; min-width: 0; width: auto; }
+.mcp-timeouts { display: flex; gap: 16px; }
+.settings-view .mcp-timeouts label { display: flex; align-items: center; gap: 6px; }
+.settings-view .mcp-timeouts input[type=number] { width: 72px; }
+.mcp-actions { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
+.mcp-actions .spacer { flex: 1; }
+.mcp-actions button { display: inline-flex; align-items: center; gap: 4px; }
+.settings-view .mcp-actions button.apply { margin-top: 0; }
+.mcp-actions .confirm-text { color: var(--error); font-size: 12px; }
+.mcp-actions .spin { animation: spin 1s linear infinite; }
+.mcp-tried { margin: 10px 0 0; font-size: 12px; overflow-wrap: anywhere; }
+.mcp-tried.ok { color: var(--text); }
+.settings-view .mcp-paste textarea { width: 100%; margin-top: 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.mcp-parsed { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.settings-view .mcp-parsed label.check { margin: 0; min-width: 0; }
+.mcp-parsed .mcp-name { flex-shrink: 0; max-width: 40%; }
+.mcp-parsed label.unused .mcp-name { color: var(--muted); }
+.mcp-parse-error { color: var(--error); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 「サーバー」のタブ(0019)。まだ信頼していない証明書の指紋と、つないだあとの様子 */
+.fingerprint-box {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 10px;
+  border: 1px solid var(--border); border-radius: 6px; min-width: 0;
+}
+.fingerprint-value { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; user-select: all; }
+.fingerprint-box button { display: inline-flex; align-items: center; gap: 4px; }
+.server-login .hint { display: flex; align-items: center; gap: 4px; margin-top: 10px; }
+.server-status { margin: 4px 0 12px; padding: 8px 10px; border: 1px solid var(--accent); border-radius: 6px; color: var(--text); }
+.host-setting.expired .host-value { color: var(--error); }
+/* 表示だけの設定。変え方は見出しの横の i の吹き出しに出す */
+.settings-info { color: var(--muted); align-self: center; cursor: help; }
+.host-settings { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 16px; row-gap: 4px; }
+.host-setting { display: contents; }
+.host-key { color: var(--muted); }
+.host-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

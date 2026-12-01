@@ -106,283 +106,320 @@ func meOf(u User) Me {
 // Handler は /_aibow/auth/ の下の口を返す。required はログインが要るか(aibow-server の設定)。
 // Middleware の内側に置く(me と logout は、ログインしている人を使う)。
 func Handler(s *Sessions, required bool) http.Handler {
-	lim := newLimiter(func() time.Time { return s.now() })
+	h := &authHTTP{s: s, required: required, lim: newLimiter(func() time.Time { return s.now() })}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /_aibow/auth/me", func(w http.ResponseWriter, r *http.Request) {
-		me := Me{Login: required}
-		if u, ok := UserFrom(r.Context()); ok && required {
-			me = meOf(u)
-		} else if required {
-			has, err := HasAdmin(r.Context(), s.store)
-			if err != nil {
-				log.Errorf("管理者がいるかを確かめられません: %v", err)
-			}
-			me.Setup = err == nil && !has
-		}
-		writeJSON(w, http.StatusOK, me)
-	})
-	mux.HandleFunc("POST /_aibow/auth/login", func(w http.ResponseWriter, r *http.Request) {
-		if !required {
-			writeError(w, http.StatusBadRequest, "この aibow-server はログインなしで使う設定です")
-			return
-		}
-		var req struct {
-			Name     string `json:"name"`
-			Password string `json:"password"`
-		}
-		if !readJSON(w, r, &req) {
-			return
-		}
-		addr := remote(r)
-		if left := lim.wait(addr); left > 0 {
-			log.Warnf("ログインを続けて間違えたので、受け付けません: 名前 %q(%s。あと %s)", req.Name, addr, left.Round(time.Second))
-			writeError(w, http.StatusTooManyRequests, fmt.Sprintf("ログインを続けて間違えたので、しばらく受け付けません。%d 分ほど待ってから、もう一度ログインしてください", int(left.Minutes())+1))
-			return
-		}
-		token, u, err := s.Login(r.Context(), req.Name, req.Password)
-		if errors.Is(err, ErrLogin) {
-			lim.fail(addr)
-			log.Warnf("ログインできませんでした: 名前 %q(%s)", req.Name, addr)
-			writeError(w, http.StatusUnauthorized, err.Error())
-			return
-		}
-		if errors.Is(err, ErrUserDisabled) {
-			// パスワードは合っていたので、間違いの回数には数えない(0060)
-			log.Warnf("無効にされた利用者 %s がログインしようとしたので断りました(%s)", strings.TrimSpace(req.Name), addr)
-			writeError(w, http.StatusUnauthorized, err.Error())
-			return
-		}
-		if err != nil {
-			log.Errorf("ログインの途中で失敗しました: %v", err)
-			writeError(w, http.StatusInternalServerError, "ログインの途中で失敗しました: "+err.Error())
-			return
-		}
-		lim.ok(addr)
-		setCookie(w, r, token)
-		log.Noticef("ログインしました: %s(%s)", u.Name, addr)
-		writeJSON(w, http.StatusOK, meOf(u))
-	})
-	mux.HandleFunc("POST /_aibow/auth/logout", func(w http.ResponseWriter, r *http.Request) {
-		if c, err := r.Cookie(CookieName); err == nil {
-			if err := s.Logout(r.Context(), c.Value); err != nil {
-				log.Errorf("ログアウトできません: %v", err)
-				writeError(w, http.StatusInternalServerError, "ログアウトできません: "+err.Error())
-				return
-			}
-		}
-		clearCookie(w, r)
-		if u, ok := UserFrom(r.Context()); ok {
-			log.Noticef("ログアウトしました: %s", u.Name)
-		}
-		writeJSON(w, http.StatusOK, Me{Login: required})
-	})
-	// アプリのログイン(0019)。名前とパスワードを確かめて、アプリ用のトークンを返す。間違いの回数はブラウザのログインと一緒に数える
-	mux.HandleFunc("POST /_aibow/auth/token", func(w http.ResponseWriter, r *http.Request) {
-		if !required {
-			writeError(w, http.StatusBadRequest, "この aibow-server はログインなしで使う設定です(つなぐのに API キーもトークンも要りません)")
-			return
-		}
-		var req struct {
-			Name     string `json:"name"`
-			Password string `json:"password"`
-			Device   string `json:"device"`
-		}
-		if !readJSON(w, r, &req) {
-			return
-		}
-		addr := remote(r)
-		if left := lim.wait(addr); left > 0 {
-			log.Warnf("ログインを続けて間違えたので、アプリのログインを受け付けません: 名前 %q(%s。あと %s)", req.Name, addr, left.Round(time.Second))
-			writeError(w, http.StatusTooManyRequests, fmt.Sprintf("ログインを続けて間違えたので、しばらく受け付けません。%d 分ほど待ってから、もう一度ログインしてください", int(left.Minutes())+1))
-			return
-		}
-		login, err := s.IssueAppToken(r.Context(), req.Name, req.Password, req.Device)
-		if errors.Is(err, ErrLogin) {
-			lim.fail(addr)
-			log.Warnf("アプリのログインができませんでした: 名前 %q(%s)", req.Name, addr)
-			writeError(w, http.StatusUnauthorized, err.Error())
-			return
-		}
-		if errors.Is(err, ErrUserDisabled) {
-			log.Warnf("無効にされた利用者 %s がアプリでログインしようとしたので断りました(%s)", strings.TrimSpace(req.Name), addr)
-			writeError(w, http.StatusUnauthorized, err.Error())
-			return
-		}
-		if err != nil {
-			log.Errorf("アプリのログインの途中で失敗しました: %v", err)
-			writeError(w, http.StatusInternalServerError, "アプリのログインの途中で失敗しました: "+err.Error())
-			return
-		}
-		lim.ok(addr)
-		log.Noticef("アプリでログインしました: %s(PC: %s・%s。期限 %s)", login.Name, strings.TrimSpace(req.Device), addr, login.ExpiresAt.Local().Format("2006-01-02 15:04"))
-		writeJSON(w, http.StatusOK, login)
-	})
-	// アプリのログアウト。Authorization: Bearer のトークンを消す(期限が切れていても、無くても 200。消えていればよいので)
-	mux.HandleFunc("POST /_aibow/auth/token/revoke", func(w http.ResponseWriter, r *http.Request) {
-		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if token = strings.TrimSpace(token); !IsAppToken(token) {
-			writeError(w, http.StatusBadRequest, "消すアプリ用のトークンを Authorization: Bearer <トークン> で送ってください")
-			return
-		}
-		if err := s.RevokeAppToken(r.Context(), token); err != nil {
-			log.Errorf("アプリのログアウトができません: %v", err)
-			writeError(w, http.StatusInternalServerError, "アプリのログアウトができません: "+err.Error())
-			return
-		}
-		log.Noticef("アプリでログアウトしました(%s)", remote(r))
-		writeJSON(w, http.StatusOK, map[string]any{})
-	})
-	// パスワードを決めるリンク(0022)。合言葉は画面が URL の # の後ろから読んで、本文で送ってくる
-	mux.HandleFunc("POST /_aibow/auth/link/check", func(w http.ResponseWriter, r *http.Request) {
-		if !required {
-			writeError(w, http.StatusBadRequest, "この aibow-server はログインなしで使う設定なので、パスワードは使いません")
-			return
-		}
-		var req struct {
-			Token string `json:"token"`
-		}
-		if !readJSON(w, r, &req) {
-			return
-		}
-		u, err := s.LinkUser(r.Context(), req.Token)
-		if linkError(w, err) {
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]string{"name": u.Name})
-	})
-	mux.HandleFunc("POST /_aibow/auth/link", func(w http.ResponseWriter, r *http.Request) {
-		if !required {
-			writeError(w, http.StatusBadRequest, "この aibow-server はログインなしで使う設定なので、パスワードは使いません")
-			return
-		}
-		var req struct {
-			Token    string `json:"token"`
-			Password string `json:"password"`
-		}
-		if !readJSON(w, r, &req) {
-			return
-		}
-		session, u, err := s.UseLink(r.Context(), req.Token, req.Password)
-		if linkError(w, err) {
-			return
-		}
-		setCookie(w, r, session)
-		log.Noticef("リンクでパスワードを決めました: %s(%s)", u.Name, remote(r))
-		writeJSON(w, http.StatusOK, meOf(u))
-	})
-	mux.HandleFunc("POST /_aibow/auth/password", func(w http.ResponseWriter, r *http.Request) {
-		u, ok := UserFrom(r.Context())
-		if !required || !ok {
-			writeError(w, http.StatusUnauthorized, "ログインしてください")
-			return
-		}
-		var req struct {
-			Current  string `json:"current"`
-			Password string `json:"password"`
-		}
-		if !readJSON(w, r, &req) {
-			return
-		}
-		// 今のパスワードを当てようとするのを防ぐため、間違いはログインと一緒に数える
-		addr := remote(r)
-		if left := lim.wait(addr); left > 0 {
-			writeError(w, http.StatusTooManyRequests, fmt.Sprintf("パスワードを続けて間違えたので、しばらく受け付けません。%d 分ほど待ってください", int(left.Minutes())+1))
-			return
-		}
-		// 画面のアプリ(Bearer。Keys.WithBearer)から呼んだときは、cookie を渡さず、新しいアプリ用のトークンを返す
-		if key := bearerOf(r.Context()); key != "" {
-			got, err := s.ChangePasswordByKey(r.Context(), u, req.Current, req.Password, key)
-			if errors.Is(err, ErrWrongPassword) {
-				lim.fail(addr)
-				log.Warnf("パスワードを変えられませんでした(今のパスワードが違う): %s(%s。アプリから)", u.Name, addr)
-				writeError(w, http.StatusBadRequest, err.Error())
-				return
-			}
-			if linkError(w, err) {
-				return
-			}
-			lim.ok(addr)
-			log.Noticef("パスワードを変えました: %s(%s。アプリから。ほかのログイン中の画面とアプリはログインし直しになります)", u.Name, addr)
-			writeJSON(w, http.StatusOK, got)
-			return
-		}
-		session, err := s.ChangePassword(r.Context(), u, req.Current, req.Password)
-		if errors.Is(err, ErrWrongPassword) {
-			lim.fail(addr)
-			log.Warnf("パスワードを変えられませんでした(今のパスワードが違う): %s(%s)", u.Name, addr)
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		if linkError(w, err) {
-			return
-		}
-		lim.ok(addr)
-		setCookie(w, r, session)
-		log.Noticef("パスワードを変えました: %s(%s。ほかのログイン中の画面とアプリはログインし直しになります)", u.Name, addr)
-		writeJSON(w, http.StatusOK, meOf(u))
-	})
-	mux.HandleFunc("POST /_aibow/auth/display", func(w http.ResponseWriter, r *http.Request) {
-		u, ok := UserFrom(r.Context())
-		if !required || !ok {
-			writeError(w, http.StatusUnauthorized, "ログインしてください")
-			return
-		}
-		var req struct {
-			DisplayName string `json:"display_name"`
-		}
-		if !readJSON(w, r, &req) {
-			return
-		}
-		name, err := CheckDisplayName(req.DisplayName)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		if err := s.store.SetDisplayName(r.Context(), u.ID, name, s.now()); err != nil {
-			log.Errorf("表示名を変えられません: %v", err)
-			writeError(w, http.StatusInternalServerError, "表示名を変えられません: "+err.Error())
-			return
-		}
-		log.Noticef("表示名を変えました: %s(%q)", u.Name, name)
-		u.DisplayName = name
-		writeJSON(w, http.StatusOK, meOf(u))
-	})
-	mux.HandleFunc("POST /_aibow/auth/email", func(w http.ResponseWriter, r *http.Request) {
-		u, ok := UserFrom(r.Context())
-		if !required || !ok {
-			writeError(w, http.StatusUnauthorized, "ログインしてください")
-			return
-		}
-		var req struct {
-			Email string `json:"email"`
-		}
-		if !readJSON(w, r, &req) {
-			return
-		}
-		email, err := CheckEmail(req.Email)
-		if err != nil {
-			writeError(w, http.StatusBadRequest, err.Error())
-			return
-		}
-		err = s.store.SetEmail(r.Context(), u.ID, email, s.now())
-		if errors.Is(err, ErrEmailExists) {
-			writeError(w, http.StatusConflict, err.Error())
-			return
-		}
-		if err != nil {
-			log.Errorf("メールアドレスを変えられません: %v", err)
-			writeError(w, http.StatusInternalServerError, "メールアドレスを変えられません: "+err.Error())
-			return
-		}
-		// アドレスそのものはログに書かない(個人の連絡先なので)
-		log.Noticef("メールアドレスを変えました: %s", u.Name)
-		u.Email = email
-		writeJSON(w, http.StatusOK, meOf(u))
-	})
-	mux.HandleFunc("/_aibow/auth/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "このパスはありません: "+r.Method+" "+r.URL.Path)
-	})
+	mux.HandleFunc("GET /_aibow/auth/me", h.me)
+	mux.HandleFunc("POST /_aibow/auth/login", h.login)
+	mux.HandleFunc("POST /_aibow/auth/logout", h.logout)
+	mux.HandleFunc("POST /_aibow/auth/token", h.token)
+	mux.HandleFunc("POST /_aibow/auth/token/revoke", h.revokeToken)
+	mux.HandleFunc("POST /_aibow/auth/link/check", h.checkLink)
+	mux.HandleFunc("POST /_aibow/auth/link", h.link)
+	mux.HandleFunc("POST /_aibow/auth/password", h.password)
+	mux.HandleFunc("POST /_aibow/auth/display", h.display)
+	mux.HandleFunc("POST /_aibow/auth/email", h.email)
+	mux.HandleFunc("/_aibow/auth/", h.notFound)
 	return mux
+}
+
+// authHTTP は、/_aibow/auth/ の下の口が分け合う値。口ごとの中身はこのメソッドに書き、Handler には URL の表だけを置く(0070)。
+type authHTTP struct {
+	s        *Sessions
+	required bool     // ログインが要るか(aibow-server の設定)
+	lim      *limiter // 続けて間違えた数(ログイン・アプリのログイン・パスワードの変更で一緒に数える)
+}
+
+// me は GET /_aibow/auth/me。
+func (h *authHTTP) me(w http.ResponseWriter, r *http.Request) {
+	me := Me{Login: h.required}
+	if u, ok := UserFrom(r.Context()); ok && h.required {
+		me = meOf(u)
+	} else if h.required {
+		has, err := HasAdmin(r.Context(), h.s.store)
+		if err != nil {
+			log.Errorf("管理者がいるかを確かめられません: %v", err)
+		}
+		me.Setup = err == nil && !has
+	}
+	writeJSON(w, http.StatusOK, me)
+}
+
+// login は POST /_aibow/auth/login。
+func (h *authHTTP) login(w http.ResponseWriter, r *http.Request) {
+	if !h.required {
+		writeError(w, http.StatusBadRequest, "この aibow-server はログインなしで使う設定です")
+		return
+	}
+	var req struct {
+		Name     string `json:"name"`
+		Password string `json:"password"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	addr := remote(r)
+	if left := h.lim.wait(addr); left > 0 {
+		log.Warnf("ログインを続けて間違えたので、受け付けません: 名前 %q(%s。あと %s)", req.Name, addr, left.Round(time.Second))
+		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("ログインを続けて間違えたので、しばらく受け付けません。%d 分ほど待ってから、もう一度ログインしてください", int(left.Minutes())+1))
+		return
+	}
+	token, u, err := h.s.Login(r.Context(), req.Name, req.Password)
+	if errors.Is(err, ErrLogin) {
+		h.lim.fail(addr)
+		log.Warnf("ログインできませんでした: 名前 %q(%s)", req.Name, addr)
+		writeError(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+	if errors.Is(err, ErrUserDisabled) {
+		// パスワードは合っていたので、間違いの回数には数えない(0060)
+		log.Warnf("無効にされた利用者 %s がログインしようとしたので断りました(%s)", strings.TrimSpace(req.Name), addr)
+		writeError(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+	if err != nil {
+		log.Errorf("ログインの途中で失敗しました: %v", err)
+		writeError(w, http.StatusInternalServerError, "ログインの途中で失敗しました: "+err.Error())
+		return
+	}
+	h.lim.ok(addr)
+	setCookie(w, r, token)
+	log.Noticef("ログインしました: %s(%s)", u.Name, addr)
+	writeJSON(w, http.StatusOK, meOf(u))
+}
+
+// logout は POST /_aibow/auth/logout。
+func (h *authHTTP) logout(w http.ResponseWriter, r *http.Request) {
+	if c, err := r.Cookie(CookieName); err == nil {
+		if err := h.s.Logout(r.Context(), c.Value); err != nil {
+			log.Errorf("ログアウトできません: %v", err)
+			writeError(w, http.StatusInternalServerError, "ログアウトできません: "+err.Error())
+			return
+		}
+	}
+	clearCookie(w, r)
+	if u, ok := UserFrom(r.Context()); ok {
+		log.Noticef("ログアウトしました: %s", u.Name)
+	}
+	writeJSON(w, http.StatusOK, Me{Login: h.required})
+}
+
+// token は POST /_aibow/auth/token。アプリのログイン(0019)。名前とパスワードを確かめて、アプリ用のトークンを返す。間違いの回数はブラウザのログインと一緒に数える
+func (h *authHTTP) token(w http.ResponseWriter, r *http.Request) {
+	if !h.required {
+		writeError(w, http.StatusBadRequest, "この aibow-server はログインなしで使う設定です(つなぐのに API キーもトークンも要りません)")
+		return
+	}
+	var req struct {
+		Name     string `json:"name"`
+		Password string `json:"password"`
+		Device   string `json:"device"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	addr := remote(r)
+	if left := h.lim.wait(addr); left > 0 {
+		log.Warnf("ログインを続けて間違えたので、アプリのログインを受け付けません: 名前 %q(%s。あと %s)", req.Name, addr, left.Round(time.Second))
+		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("ログインを続けて間違えたので、しばらく受け付けません。%d 分ほど待ってから、もう一度ログインしてください", int(left.Minutes())+1))
+		return
+	}
+	login, err := h.s.IssueAppToken(r.Context(), req.Name, req.Password, req.Device)
+	if errors.Is(err, ErrLogin) {
+		h.lim.fail(addr)
+		log.Warnf("アプリのログインができませんでした: 名前 %q(%s)", req.Name, addr)
+		writeError(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+	if errors.Is(err, ErrUserDisabled) {
+		log.Warnf("無効にされた利用者 %s がアプリでログインしようとしたので断りました(%s)", strings.TrimSpace(req.Name), addr)
+		writeError(w, http.StatusUnauthorized, err.Error())
+		return
+	}
+	if err != nil {
+		log.Errorf("アプリのログインの途中で失敗しました: %v", err)
+		writeError(w, http.StatusInternalServerError, "アプリのログインの途中で失敗しました: "+err.Error())
+		return
+	}
+	h.lim.ok(addr)
+	log.Noticef("アプリでログインしました: %s(PC: %s・%s。期限 %s)", login.Name, strings.TrimSpace(req.Device), addr, login.ExpiresAt.Local().Format("2006-01-02 15:04"))
+	writeJSON(w, http.StatusOK, login)
+}
+
+// revokeToken は POST /_aibow/auth/token/revoke。アプリのログアウト。Authorization: Bearer のトークンを消す(期限が切れていても、無くても 200。消えていればよいので)
+func (h *authHTTP) revokeToken(w http.ResponseWriter, r *http.Request) {
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if token = strings.TrimSpace(token); !IsAppToken(token) {
+		writeError(w, http.StatusBadRequest, "消すアプリ用のトークンを Authorization: Bearer <トークン> で送ってください")
+		return
+	}
+	if err := h.s.RevokeAppToken(r.Context(), token); err != nil {
+		log.Errorf("アプリのログアウトができません: %v", err)
+		writeError(w, http.StatusInternalServerError, "アプリのログアウトができません: "+err.Error())
+		return
+	}
+	log.Noticef("アプリでログアウトしました(%s)", remote(r))
+	writeJSON(w, http.StatusOK, map[string]any{})
+}
+
+// checkLink は POST /_aibow/auth/link/check。パスワードを決めるリンク(0022)。合言葉は画面が URL の # の後ろから読んで、本文で送ってくる
+func (h *authHTTP) checkLink(w http.ResponseWriter, r *http.Request) {
+	if !h.required {
+		writeError(w, http.StatusBadRequest, "この aibow-server はログインなしで使う設定なので、パスワードは使いません")
+		return
+	}
+	var req struct {
+		Token string `json:"token"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	u, err := h.s.LinkUser(r.Context(), req.Token)
+	if linkError(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"name": u.Name})
+}
+
+// link は POST /_aibow/auth/link。
+func (h *authHTTP) link(w http.ResponseWriter, r *http.Request) {
+	if !h.required {
+		writeError(w, http.StatusBadRequest, "この aibow-server はログインなしで使う設定なので、パスワードは使いません")
+		return
+	}
+	var req struct {
+		Token    string `json:"token"`
+		Password string `json:"password"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	session, u, err := h.s.UseLink(r.Context(), req.Token, req.Password)
+	if linkError(w, err) {
+		return
+	}
+	setCookie(w, r, session)
+	log.Noticef("リンクでパスワードを決めました: %s(%s)", u.Name, remote(r))
+	writeJSON(w, http.StatusOK, meOf(u))
+}
+
+// password は POST /_aibow/auth/password。
+func (h *authHTTP) password(w http.ResponseWriter, r *http.Request) {
+	u, ok := UserFrom(r.Context())
+	if !h.required || !ok {
+		writeError(w, http.StatusUnauthorized, "ログインしてください")
+		return
+	}
+	var req struct {
+		Current  string `json:"current"`
+		Password string `json:"password"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	// 今のパスワードを当てようとするのを防ぐため、間違いはログインと一緒に数える
+	addr := remote(r)
+	if left := h.lim.wait(addr); left > 0 {
+		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("パスワードを続けて間違えたので、しばらく受け付けません。%d 分ほど待ってください", int(left.Minutes())+1))
+		return
+	}
+	// 画面のアプリ(Bearer。Keys.WithBearer)から呼んだときは、cookie を渡さず、新しいアプリ用のトークンを返す
+	if key := bearerOf(r.Context()); key != "" {
+		got, err := h.s.ChangePasswordByKey(r.Context(), u, req.Current, req.Password, key)
+		if errors.Is(err, ErrWrongPassword) {
+			h.lim.fail(addr)
+			log.Warnf("パスワードを変えられませんでした(今のパスワードが違う): %s(%s。アプリから)", u.Name, addr)
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if linkError(w, err) {
+			return
+		}
+		h.lim.ok(addr)
+		log.Noticef("パスワードを変えました: %s(%s。アプリから。ほかのログイン中の画面とアプリはログインし直しになります)", u.Name, addr)
+		writeJSON(w, http.StatusOK, got)
+		return
+	}
+	session, err := h.s.ChangePassword(r.Context(), u, req.Current, req.Password)
+	if errors.Is(err, ErrWrongPassword) {
+		h.lim.fail(addr)
+		log.Warnf("パスワードを変えられませんでした(今のパスワードが違う): %s(%s)", u.Name, addr)
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if linkError(w, err) {
+		return
+	}
+	h.lim.ok(addr)
+	setCookie(w, r, session)
+	log.Noticef("パスワードを変えました: %s(%s。ほかのログイン中の画面とアプリはログインし直しになります)", u.Name, addr)
+	writeJSON(w, http.StatusOK, meOf(u))
+}
+
+// display は POST /_aibow/auth/display。
+func (h *authHTTP) display(w http.ResponseWriter, r *http.Request) {
+	u, ok := UserFrom(r.Context())
+	if !h.required || !ok {
+		writeError(w, http.StatusUnauthorized, "ログインしてください")
+		return
+	}
+	var req struct {
+		DisplayName string `json:"display_name"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	name, err := CheckDisplayName(req.DisplayName)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := h.s.store.SetDisplayName(r.Context(), u.ID, name, h.s.now()); err != nil {
+		log.Errorf("表示名を変えられません: %v", err)
+		writeError(w, http.StatusInternalServerError, "表示名を変えられません: "+err.Error())
+		return
+	}
+	log.Noticef("表示名を変えました: %s(%q)", u.Name, name)
+	u.DisplayName = name
+	writeJSON(w, http.StatusOK, meOf(u))
+}
+
+// email は POST /_aibow/auth/email。
+func (h *authHTTP) email(w http.ResponseWriter, r *http.Request) {
+	u, ok := UserFrom(r.Context())
+	if !h.required || !ok {
+		writeError(w, http.StatusUnauthorized, "ログインしてください")
+		return
+	}
+	var req struct {
+		Email string `json:"email"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	email, err := CheckEmail(req.Email)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	err = h.s.store.SetEmail(r.Context(), u.ID, email, h.s.now())
+	if errors.Is(err, ErrEmailExists) {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	if err != nil {
+		log.Errorf("メールアドレスを変えられません: %v", err)
+		writeError(w, http.StatusInternalServerError, "メールアドレスを変えられません: "+err.Error())
+		return
+	}
+	// アドレスそのものはログに書かない(個人の連絡先なので)
+	log.Noticef("メールアドレスを変えました: %s", u.Name)
+	u.Email = email
+	writeJSON(w, http.StatusOK, meOf(u))
+}
+
+// notFound は /_aibow/auth/。
+func (h *authHTTP) notFound(w http.ResponseWriter, r *http.Request) {
+	writeError(w, http.StatusNotFound, "このパスはありません: "+r.Method+" "+r.URL.Path)
 }
 
 // linkError は、リンクのエラーを返事に書く(書いたら true)。リンクが使えない・パスワードの決まりに合わないは 400、それ以外は 500。

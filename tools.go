@@ -24,8 +24,12 @@ func (cs *Conversations) toolsFor(set ConversationSettings) []tool.Tool {
 	// 「使わない」にしたツールはモデルに見せない(説明もプロンプトに入らない)
 	// 組み込みのツールは、この会話で外していなければ(入力欄の上の「この会話のツール」)
 	var tools []tool.Tool
+	builtinOff := set.BuiltinOff
+	if cs.fixed != nil {
+		builtinOff = set.toolsStopped // 会話の設定の「組み込みを使わない」は見ず、ツールごとの扱いで決める(fixedtools.go)
+	}
 	for _, t := range cs.localTools(set) {
-		if !set.BuiltinOff && cs.toolPolicy(set, t) != config.ToolOff {
+		if !builtinOff && cs.toolPolicy(set, t) != config.ToolOff {
 			tools = append(tools, t)
 		}
 	}
@@ -86,6 +90,9 @@ func (cs *Conversations) policyOf(set ConversationSettings, group, name string, 
 	}
 	if cs.prefs.Banned(group, name) {
 		return config.ToolOff, PolicyFromAdmin // aibow-server の管理者が禁止した(会話の上書きでも使えない。0024 の決定事項 22)
+	}
+	if cs.fixed != nil {
+		return cs.fixed.policy(group, name, confirmable), PolicyFromFixed // その回だけの決まり(aibow-cli。会話の上書き・PC の既定は見ない)
 	}
 	p, ok := set.ToolPolicies[name]
 	if ok && p != config.ToolOn {
@@ -221,6 +228,9 @@ func (cs *Conversations) profileOfConversation(ctx context.Context, id uuid.UUID
 // usableServers は、会話で選んだ MCP のサーバーのうち、プロファイルで使えないものでも、PC の既定でサーバーごと「使わない」にしたものでもないもの。
 // 使わないサーバーは、選んであっても起動しない。
 func (cs *Conversations) usableServers(set ConversationSettings) []string {
+	if cs.fixed != nil {
+		return cs.fixedServers(set)
+	}
 	var out []string
 	for _, name := range set.MCPServers {
 		if set.profile != nil && set.profile.Rules.offGroup(name) {

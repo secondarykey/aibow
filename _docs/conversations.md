@@ -15,6 +15,7 @@
 | `appsettings.go` | アプリ全体の設定(`app_settings`)・人ごとの設定(`user_settings`)と新しい会話の既定の読み書き。モデルの読み込みに関わる設定は `WorkspaceSettings` にまとめる。新しい会話の既定は、プロファイルがあればその値を読む。前の置き場(`conversation_defaults`、もっと古い `history_tokens` / `reply_tokens`・`n_ctx`)は、プロファイル「既定」に引き継ぐためだけに読む。環境変数は DB に値が無いときの初期値 |
 | `profile.go` | 設定のプロファイル(`Profile`。0014)。値(`ProfileValues`)、起動したときの引き継ぎ(`PrepareProfiles`)、新しい会話で最初に選ばれるプロファイルの値の変更(`SetDefaults` / `SetDefaultGroup` が使う) |
 | `files.go` | 読み込んだファイル(`File`。0030)。中身の確かめ(`ReadFile`。テキストか・文字コード・大きさ)、会話の上限に入るか(`CheckFile`)、発言への展開(`withFiles`)。下の「読み込んだファイル」 |
+| `search.go` | 会話の中身(発言の本文)で探す形(`SearchQuery` / `SearchHit`)と、当たったところの抜き出し(`NewSearchHit`)・LIKE と同じ当たり方(`IndexLike`)・LIKE のエスケープ(`EscapeLike`)。0072。下の「本文で探す」 |
 | `rules.go` | プロファイルの決まり(`ProfileRules`:固定・使えない)の判定。使うときの設定に当てる(`withProfile`)・保存のときに断る(`checkRules`)・固定した項目は保存してある値を残す(`keepStored`) |
 | `memstore_test.go` | テスト用のメモリ上の保存先 |
 | `conversation_test.go` | 会話の仕組みと設定の引き継ぎのテスト。モデル不要 |
@@ -273,6 +274,26 @@ aibow-server の管理者は、プロファイルを全員か指定した人に�
 - 返事の無い質問を残さない:送信は、会話のモデルを読み込み、書式に対応しているか・会話の上限に収まるか(`checkFits`)を確かめてから発言を保存する。
   そこで止まったら発言は保存しない(書式に未対応のモデル(gemma4 など)は、MCP のサーバーを起動する前に止める。0015)。
   画面は保存されなかった送信の吹き出しを消して文を入力欄に戻し、新しい会話の画面から送ったなら、送る直前に作った空の会話も消す([ui.md](ui.md))
+
+## 本文で探す(0072)
+
+会話の一覧の検索ボックスの文字で、自分の会話の質問と答えを探す(画面は [ui.md](ui.md) の「会話の一覧」)。
+
+- **探すのは保存先**(`Store.SearchMessages`)。画面に全部の発言を運んで探すと、サーバーモードでは全部を HTTP で送ることになるため、SQL で絞って結果だけを運ぶ。
+  アプリモードは手元の aibow.db、サーバーモードのアプリとブラウザは aibow-server の server.db で探し、`ui` の `Service.SearchMessages` が同じ形(`SearchResult`)で返す
+- **方式は LIKE の部分一致**(`store/search.go`)。索引は使わず発言を1件ずつ読むので、量に比例して遅くなるが、1 文字の語でも引ける。
+  遅いと分かったら FTS5(trigram)の索引を足す(0072 の「あとで FTS5 を足すとき」。メソッドの形は変えない)。かかった時間は Debug のログに出す(「本文で探しました(2 文字・思考も探す false):3 件・0.004 秒」)
+- **探す範囲**:`role` が user と assistant の `content`(「思考も探す」なら `thinking` も)。ツールの結果・読み込んだファイル・要約・共有された会話は探さない。
+  持ち主の条件は会話の読み出しと同じ(`conversations.owner` で結合して絞る)
+- **語**:前後の空白を除いた1つの語(空白で区切って AND にしない)。`%`・`_`・`\` は `ESCAPE '\'` で文字として探す。
+  大文字小文字は SQLite の LIKE のまま(ASCII だけ区別しない。全角・ひらがなとカタカナは別の文字)
+- **並びと上限**:新しい発言の順(ID の降順)に `aibow.SearchLimit`(200)件まで。`ui` は1件多く頼み、超えたら `More` にする(数えるための SQL を流さない)
+- **抜き出しは Go で作る**(`NewSearchHit`):当たった最初の位置の前後を約 40 文字(ルーン)ずつ。切ったところに「…」、改行とタブは空白にして続いた空白は1つに。
+  前・語・後ろ(`Before` / `Match` / `After`)に分けて返す。位置と長さで返さないのは、Go のルーンと JavaScript の文字列の数え方(UTF-16)が絵文字などでずれるため。
+  どこに当たったか(`Field`:content / thinking)も Go が `IndexLike`(SQL の LIKE と同じ当たり方)で見つける
+- **古い aibow-server**:`store/remote.Client` は、この呼び出しを知らない aibow-server(404 で code の無い断り)なら `aibow.ErrSearchUnsupported` を返し、
+  `ui` はエラーにせず `Unsupported` に「この aibow-server では本文を探せません(更新すると探せます)」を入れる。`ConversationOnly` と違って覚えない
+  (aibow-server を新しくしたら、アプリを起動し直さなくても探せるように)
 
 ## 生成の排他
 

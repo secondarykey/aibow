@@ -54,6 +54,10 @@ type Store interface {
 	// DiscardFile は、発言に付けたファイルの中身を消し、捨てた印を付ける(名前と種類は残す。0030 の決定事項 27)。
 	// 自分の会話のファイルでなければ ErrNotFound
 	DiscardFile(ctx context.Context, id uuid.UUID) error
+	// SearchMessages は、自分の会話の質問と答え(role が user と assistant の文。思考は q.Thinking のときだけ)から、語を含む発言を
+	// 新しい順に q.Limit 件まで返す(0072。search.go)。ツールの結果・読み込んだファイル・要約・共有された会話は探さない。語が空なら空。
+	// 保存先が検索を知らない(古い aibow-server)なら ErrSearchUnsupported
+	SearchMessages(ctx context.Context, q SearchQuery) ([]SearchHit, error)
 
 	// AddCompaction は要約を1件保存する(compact の summary)。会話が無ければ ErrNotFound。
 	AddCompaction(ctx context.Context, c Compaction) error
@@ -264,6 +268,9 @@ type ConversationSettings struct {
 	// conv は、この設定の会話の ID(worktree の結び付けを引くため。0039)。保存しない(load が入れる)。
 	// 画面から来た設定・新しい会話の画面の設定では空(まだ worktree が無いので、引かなくてよい)
 	conv uuid.UUID
+	// toolsStopped は、ツールを使いすぎたなどで、この送信の残りをツールなしで答えさせるか(agent.go)。保存しない。
+	// ふだんは BuiltinOff と MCPServers を空にすれば足りるが、その回だけのツールの決まり(SetFixedTools)はそれを見ないので、印でも伝える
+	toolsStopped bool
 }
 
 // ContextSize は確保する作業領域の大きさ(トークン数)。

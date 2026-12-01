@@ -153,7 +153,7 @@ func ProxyHeaderName(name string) (string, error) {
 
 // ParseTrustedProxies は、trustedProxies に書いた IP アドレスか CIDR を読む(0044 の決定事項 3)。
 // IP アドレスはそのアドレスだけ(/32・/128)。IPv4 を IPv6 の形で書いた値(::ffff:10.0.0.5)は IPv4 にそろえる
-// (比べる相手の元の相手も IPv4 にそろえるため。決定事項 9)。名前(proxy.example.local)は読まない(やらないこと)。
+// (比べる相手の元の相手も IPv4 にそろえるため。決定事項 9)。名前(proxy.example.local)は読まない(今回は入れないこと)。
 func ParseTrustedProxies(list []string) ([]netip.Prefix, error) {
 	var out []netip.Prefix
 	for _, s := range list {

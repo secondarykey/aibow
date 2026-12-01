@@ -133,15 +133,16 @@ func (c appConfig) libMissing() error {
 		"aibow-server につないで使うなら llama.cpp は要りません。設定の画面の「サーバー」のタブで「接続」し、起動し直してください)", lib)
 }
 
-// つなぎ先をどこで決めたか(appConfig.serverSource)。
+// つなぎ先をどこで決めたか(appConfig.serverSource)。決め方は aibow-cli と同じものを使う(config.ResolveServer。0071)
 const (
-	serverSettings = "settings" // settings.json の serverUrl(手で書いた)
-	serverEnv      = "env"      // 環境変数 AIBOW_SERVER_URL(手で書いた)
-	serverScreen   = "screen"   // 画面で決めた(connection.json)
+	serverSettings = config.ServerFromSettings // settings.json の serverUrl(手で書いた)
+	serverEnv      = config.ServerFromEnv      // 環境変数 AIBOW_SERVER_URL(手で書いた)
+	serverScreen   = config.ServerFromScreen   // 画面で決めた(connection.json)
 )
 
 // loadServer は aibow-server のつなぎ先を決める。強い順に settings.json の serverUrl > 環境変数 AIBOW_SERVER_URL(0015 の 20)> 画面で決めたもの(connection.json)。
 // 手で書いた値があれば、画面の値は使わない(書いたのに効かない、が起きないように。0019 の決定事項 5)。どれも無ければアプリモード。
+// 順番そのものは config.ResolveServer にある(aibow-cli と同じ順にするため。0071 の決定事項 15)。ここはファイルと環境変数を読んで渡す。
 func (c *appConfig) loadServer(env *config.Env) {
 	envURL := os.Getenv("AIBOW_SERVER_URL")
 	if err := config.CheckServerURL(envURL); err != nil {
@@ -154,27 +155,18 @@ func (c *appConfig) loadServer(env *config.Env) {
 		c.notices = append(c.notices, err.Error())
 	}
 	c.conn = conn
-	switch {
-	case c.settings.ServerURL != "":
-		c.serverURL, c.serverSource = c.settings.ServerURL, serverSettings
-	case envURL != "":
-		c.serverURL, c.serverSource = envURL, serverEnv
-	case conn.ServerURL != "":
-		c.serverURL, c.serverSource, c.serverPin = conn.ServerURL, serverScreen, conn.Fingerprint
-		token, err := conn.PlainToken()
-		if err != nil {
-			c.notices = append(c.notices, err.Error()+"。設定の画面の「サーバー」で、もう一度ログインしてください")
-		}
-		c.serverKey = token
-		if conn.Token != "" && !conn.TokenProtected() {
-			log.Warnf("aibow-server のログイン(アプリ用のトークン)を、暗号化せずに保存しています(この OS では暗号化できません): %s", absPath(c.connPath))
-		}
-		return
-	default:
-		return
+	t := config.ResolveServer(config.ServerSources{
+		Settings: c.settings, EnvURL: envURL,
+		EnvKey: os.Getenv("AIBOW_SERVER_KEY"), EnvCert: os.Getenv("AIBOW_SERVER_CERT"), Conn: conn,
+	})
+	c.serverURL, c.serverSource = t.URL, t.Source
+	c.serverKey, c.serverCert, c.serverPin = t.Key, t.Cert, t.Pin
+	if t.TokenErr != nil {
+		c.notices = append(c.notices, t.TokenErr.Error()+"。設定の画面の「サーバー」で、もう一度ログインしてください")
 	}
-	c.serverKey = cmp.Or(c.settings.ServerKey, os.Getenv("AIBOW_SERVER_KEY"))
-	c.serverCert = cmp.Or(c.settings.ServerCert, os.Getenv("AIBOW_SERVER_CERT"))
+	if t.TokenUnprotected {
+		log.Warnf("aibow-server のログイン(アプリ用のトークン)を、暗号化せずに保存しています(この OS では暗号化できません): %s", absPath(c.connPath))
+	}
 }
 
 // configFile は、DB ファイル・設定ファイルの既定の場所。Windows では %APPDATA%\aibow\<name>。

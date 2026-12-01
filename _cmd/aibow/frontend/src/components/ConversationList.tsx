@@ -26,6 +26,9 @@
 //
 // 探す(0055):「+」(新規)の横の検索ボックスで、自分の会話をタイトルで、共有された会話をタイトルと持ち主の名前で絞る(画面の中だけ)。
 // 一覧を畳んだ細い列には出さない。
+// 本文(0072):打つのが少し止まったら、タイトルで絞った一覧の下に「本文に当たった会話」を出す(探すのは Go。bodySearch.ts)。
+// 会話ごとに当たった件数と抜き出し(当たった語を強調)を出し、抜き出しを押すとその会話を開いて当たった発言まで飛ぶ(ChatView の jump)。
+// 探すのは自分の会話だけ(共有された会話はタイトルと持ち主の名前だけで絞る)。見出しの行の右の「思考も探す」で思考も探す(覚えない)。
 //
 // 非アクティブ(0055):行にマウスを乗せると、削除の左に「非アクティブにする」(目を閉じたアイコン)。非アクティブの会話は、
 // 一覧の一番下の「非アクティブ(n)」の折りたたみに入る(最初は閉じている。開け閉めは PC ごとに覚える)。中の行は「アクティブに戻す」(目)。
@@ -40,7 +43,9 @@ import type { KeyboardEvent } from "react";
 import { LuCheck, LuChevronDown, LuChevronRight, LuEye, LuEyeOff, LuFolderTree, LuList, LuMenu, LuPlus, LuSearch, LuServer, LuServerOff, LuSettings, LuShare2, LuShield, LuTrash2, LuUser } from "react-icons/lu";
 import { useMenuDismiss } from "./SplitButton";
 import { toggleMaximiseOnDoubleClick } from "./TitleBar";
-import type { Conversation, ConversationRef } from "../../bindings/github.com/secondarykey/aibow";
+import type { Conversation, ConversationRef, SearchHit } from "../../bindings/github.com/secondarykey/aibow";
+import { groupHits, HITS_PER_CONVERSATION, useBodySearch, useSearchThinking } from "../bodySearch";
+import type { BodySearch } from "../bodySearch";
 import type { WorkspaceView } from "../../bindings/github.com/secondarykey/aibow/ui";
 import { groupByWorkspace, itemTitle, LIST_GROUPINGS, matchItem, mergeList, useClosedGroups, useInactiveOpen, useListGrouping, useListQuery, useShowEmptyWorkspaces } from "../conversationGroups";
 import { unappliedCount } from "../worktree";
@@ -74,6 +79,7 @@ interface Props {
   shared: ConversationRef[]; // ほかの人に共有された会話(0018 の 11-2。自分の会話と同じ一覧に混ぜる。0055)
   readingId: string | null;  // 読むだけで開いているほかの人の会話
   onOpenShared(id: string): void;
+  onOpenHit(hit: SearchHit): void; // 本文に当たった発言の抜き出しを押した:その会話を開いて、当たった発言まで飛ぶ(0072)
   onSetInactive(id: string, shared: boolean, inactive: boolean): void; // 会話を非アクティブにする / 戻す(0055)
   workspaces: WorkspaceView[]; // この PC のワークスペース(並べ方がワークスペースごとのとき。0038)
   currentWorkspace: string | null; // 開いている会話のワークスペース(一覧を読み直す前に変えたときも、すぐにまとまりを移すため)
@@ -88,7 +94,7 @@ export const ConversationList = memoLatest(ConversationListView);
 function ConversationListView({
   list, currentId, generatingId, waitingId, ended, disabled, onOpen, onNew, onDelete, onRename, renamingId, onStartRename, onEndRename,
   settingsOpen, onToggleSettings, onOpenAccount, adminOpen, canAdmin, onToggleAdmin, open, showCurrent, onToggleOpen, width, shared, readingId, onOpenShared,
-  onSetInactive, workspaces, currentWorkspace, onNewIn, server, serverError,
+  onOpenHit, onSetInactive, workspaces, currentWorkspace, onNewIn, server, serverError,
 }: Props) {
   // 削除の確認を出している会話。消すと戻せないので、もう一度押してもらう
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -154,6 +160,10 @@ function ConversationListView({
   const showInactive = searching ? !searchClosed : inactiveOpen;
   const toggleInactive = () => (searching ? setSearchClosed(showInactive) : setInactiveOpen(!inactiveOpen));
   const revealInactive = useRevealInactive(items, selectedId, renamingId, setInactiveOpen);
+  // 本文で探す(0072)。畳んだ細い列では探さない(検索ボックスが無いので)
+  const [thinking, setThinking] = useSearchThinking();
+  const body = useBodySearch(open ? query.trim() : "", thinking);
+
   const setItemInactive = (it: ListItem, value: boolean) => {
     if (it.id === selectedId) revealInactive(it.id); // 開いている会話を非アクティブにしたら、折りたたみを開いてその行を見せる(決定事項 19)
     onSetInactive(it.id, it.kind === "shared", value);
@@ -161,7 +171,7 @@ function ConversationListView({
 
   const settingsCls = settingsOpen ? "settings active" : "settings";
   // 管理の画面の入口(盾)。管理できる人にだけ、歯車の隣に出す(0032 の決定事項 5)。
-  // 管理の画面を開いている間は注意の色にする(ほかの人に効く画面にいることを、入口でも見せる。0063 の決定事項 15。色は style.css)
+  // 管理の画面を開いている間は注意の色にする(ほかの人に効く画面にいることを、入口でも見せる。0063 の決定事項 15。色は styles/list.css)
   const adminBtn = canAdmin && (
     <button className={"icon-btn admin" + (adminOpen ? " active" : "")} title="管理" onClick={onToggleAdmin}><LuShield /></button>
   );
@@ -352,7 +362,18 @@ function ConversationListView({
           ? groups.flatMap(g => [groupHead(g), ...(closed.has(g.key) ? [] : g.list.map(row))])
           : active.map(row)}
         {inactive.length > 0 && [inactiveHead(), ...(showInactive ? inactive.map(row) : [])]}
-        {q !== "" && matched.length === 0 && <li className="list-empty">「{query.trim()}」に当たる会話はありません</li>}
+        {q !== "" && matched.length === 0 && <li className="list-empty">タイトルに「{query.trim()}」を含む会話はありません</li>}
+        {q !== "" && (
+          <BodyResults
+            body={body}
+            list={list}
+            thinking={thinking}
+            onThinking={setThinking}
+            disabled={disabled}
+            onOpen={onOpen}
+            onOpenHit={onOpenHit}
+          />
+        )}
       </ul>
       {me.login && <div className="admin-notice row" title={ADMIN_NOTICE}><LuEye /> 管理者が読めます</div>}
       <div className="footer">
@@ -362,6 +383,58 @@ function ConversationListView({
         <button className={"icon-btn " + settingsCls} title="設定" onClick={onToggleSettings}><LuSettings /></button>
       </div>
     </nav>
+  );
+}
+
+// BodyResults は、一覧の下の「本文に当たった会話」(0072)。見出しの行(探している間の知らせ・「思考も探す」)と、会話ごとのまとまり。
+// まとまりは会話のタイトル(押すと会話を開く)・当たった件数・抜き出し最大 HITS_PER_CONVERSATION 件(押すと当たった発言へ飛ぶ)・「ほか ○ 件」。
+// 抜き出しは Go が前・語・後ろに分けて返すので、HTML を組み立てずに語だけを <mark> で描く(本文を HTML として描かない)
+function BodyResults({ body, list, thinking, onThinking, disabled, onOpen, onOpenHit }: {
+  body: BodySearch; list: Conversation[]; thinking: boolean; onThinking(on: boolean): void; disabled: boolean;
+  onOpen(id: string): void; onOpenHit(hit: SearchHit): void;
+}) {
+  const groups = useMemo(() => groupHits(body.hits), [body.hits]);
+  const titles = useMemo(() => new Map(list.map(c => [c.id, c.title || "新しい会話"])), [list]);
+  return (
+    <li className="body-search">
+      <div className="body-search-head">
+        <span className="body-search-title">本文に当たった会話</span>
+        {body.searching && <span className="body-search-status">探しています</span>}
+        <label className="body-search-thinking" title="思考の過程も探す">
+          <input type="checkbox" checked={thinking} onChange={e => onThinking(e.target.checked)} />
+          思考も探す
+        </label>
+      </div>
+      {body.unsupported && <div className="list-empty">{body.unsupported}</div>}
+      {body.error && <div className="list-empty error">本文を探せませんでした({body.error})</div>}
+      {body.done && !body.unsupported && !body.error && body.hits.length === 0 && <div className="list-empty">本文に当たる発言はありません</div>}
+      {groups.map(g => {
+        const title = titles.get(g.conversationId) ?? "新しい会話";
+        const rest = g.hits.length - HITS_PER_CONVERSATION;
+        return (
+          <div key={g.conversationId} className="body-hit-group">
+            <button className="body-hit-conv" title={title} disabled={disabled} onClick={() => onOpen(g.conversationId)}>
+              <span className="body-hit-conv-title">{title}</span>
+              <span className="conv-group-count">{g.hits.length}</span>
+            </button>
+            {g.hits.slice(0, HITS_PER_CONVERSATION).map(h => (
+              <button
+                key={h.message_id}
+                className="body-hit"
+                title={(h.role === "user" ? "質問" : "返事") + (h.field === "thinking" ? "の思考" : "") + "へ飛ぶ"}
+                disabled={disabled}
+                onClick={() => onOpenHit(h)}
+              >
+                {h.field === "thinking" && <span className="body-hit-field">思考</span>}
+                {h.before}<mark>{h.match}</mark>{h.after}
+              </button>
+            ))}
+            {rest > 0 && <div className="body-hit-more">ほか {rest} 件</div>}
+          </div>
+        );
+      })}
+      {body.more && <div className="body-search-note">多いので一部だけ出しています</div>}
+    </li>
   );
 }
 

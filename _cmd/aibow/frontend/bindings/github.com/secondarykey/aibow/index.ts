@@ -23,6 +23,7 @@ export type {
     ProfileRules,
     ProfileValues,
     ReplyStats,
+    SearchHit,
     SharedRead,
     StoredMessage,
     ToolGroupState,

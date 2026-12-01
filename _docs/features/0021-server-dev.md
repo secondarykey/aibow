@@ -43,7 +43,7 @@
   新しいコンソールで起動して Ctrl+C を送ると(`AttachConsole` + `GenerateConsoleCtrlEvent`)、5回とも 0.5 秒で終わり、aibow-server のログに `end here` が出て、プロセスも残らなかった。
   Git Bash で Ctrl+C を押すとプロンプトが戻ることを、ユーザーが確かめた(2026-11-02)
 
-## やらないこと
+## 今回は入れないこと
 
 - Go のコードが変わったら aibow-server を自動で起動し直す(Ctrl+C して打ち直す)
 - バインディング(`frontend/bindings`)を作り直す(Go のメソッドを変えたら、今までどおり `wails3 generate bindings` か `wails3 build`。Git に入っている)

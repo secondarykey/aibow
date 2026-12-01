@@ -82,7 +82,7 @@ aibow の形は「自分のツールを持つアプリなら誰でも使える�
 15. **`Example` は `mcp/server/example_test.go` の `ExampleNew`**:自分のツールを1つ(`Custom`)持つサーバーを作り、メモリ内のつなぎ方(`mcp.NewInMemoryTransports`)で SDK のクライアントからつないで、
     `tools/list` と `tools/call` の結果を `// Output:` で確かめる(標準入出力で動かす見本だと、テストで出力を確かめられないため)。標準入出力・HTTP で動かす形は `_docs/mcp.md` に書く
 
-## やらないこと
+## 今回は入れないこと
 
 - 確認の口 (b)(`Options.Confirm`)。使う側が求めたときに足す(決定事項 1・未決事項 1)
 - エージェントのループ(`agent.go`)・`api/client`・`engine`・`format` を部品にすること(会話・保存・aibow-server との結び付きが強い)

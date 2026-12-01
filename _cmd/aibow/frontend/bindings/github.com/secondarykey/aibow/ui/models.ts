@@ -178,6 +178,26 @@ export interface ModelsResult {
 }
 
 /**
+ * SearchResult は本文で探した結果(一覧の「本文に当たった会話」)。
+ */
+export interface SearchResult {
+    /**
+     * 当たった発言(新しい順。最大 aibow.SearchLimit 件)
+     */
+    "hits": aibow$0.SearchHit[] | null;
+
+    /**
+     * More は、上限を超えて当たった(画面に「多いので一部だけ出しています」と出す)
+     */
+    "more": boolean;
+
+    /**
+     * Unsupported は、探せないときの知らせ(古い aibow-server。エラーにせず結果の欄に出す)。探せたら空
+     */
+    "unsupported"?: string;
+}
+
+/**
  * ServerFolderInfo は、サーバーのワークスペースのフォルダ1つの名前と印と説明(パスは返さない)。
  * 説明は、サーバーモードのアプリがモデルへの環境の説明に書く(0067 の決定事項 11)。
  */
