@@ -23,7 +23,7 @@ aibow-server はもう、引数・設定ファイル・環境変数のどれで�
 3. **画面で変えられる4つの設定(`AIBOW_HISTORY_TOKENS`・`AIBOW_MAX_TOKENS`・`AIBOW_GPU_LAYERS`・`AIBOW_PRESENCE_PENALTY`)は引数にしない**。
    この4つの環境変数は「DB にまだ値が無いときの初期値」で、引数を同じ扱いにすると「書いたのに効かない」が起きる。画面で変えるものなので、引数で決める用が無い
 
-## 決定事項(Code が決めたこと。ユーザーに確かめてもらう)
+## 決定事項(Code が案を書き、ユーザーが確かめたこと。2026-12-02)
 
 4. **強さの順は「引数 > 環境変数 > 既定」**(aibow-server と同じく引数を一番強くする)。
    aibow-server のつなぎ先は「`--server` > settings.json の `serverUrl` > `AIBOW_SERVER_URL` > 画面で決めたもの(connection.json)」。
