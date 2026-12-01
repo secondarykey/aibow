@@ -819,10 +819,11 @@ aibow-cli -p "<依頼>" --mcp-config mcp.json --strict-mcp-config --allowedTools
 | `--no-thinking` | 思考させない |
 | `--no-save` | 会話を aibow-server に残さない(その回だけメモリの中で動かします) |
 | `--resume <会話の ID>` | 残した会話を続ける(ID は `json` の出力の `conversation_id`)。続けられるのは自分の会話だけです。`--no-save` とは一緒に使えません |
+| `-c` / `--continue` | 今いるフォルダで、aibow-cli が最後に残した会話を続ける(Claude Code の `--continue` と同じ)。無ければ(初めて・削除された)新しい会話で始めます。アプリやブラウザで使った会話は続けません。`--no-save`・`--resume` とは一緒に使えません |
 | `--verbose` | ログを詳しくし(Debug)、標準エラーにも出す |
 | `--version` / `-h` | バージョン / 使い方を出す |
 
-- `--resume` で続けるときも、ツール・MCP のサーバー・フォルダはその回の引数で決めます(会話には残しません)。モデル・システムプロンプトは、引数があればその会話の設定を書き換えます
+- `--resume`・`--continue` で続けるときも、ツール・MCP のサーバー・フォルダはその回の引数で決めます(会話には残しません)。モデル・システムプロンプトは、引数があればその会話の設定を書き換えます
 - 終了コードは、`0` が答えを書けた、`1` が生成・ツール・つなぎ先のエラー(理由を標準エラーに1行)、`2` が引数の誤りです
 - `json` の出力は `result`(答え)・`conversation_id`(`--no-save` なら空)・`model`・`usage`(トークン数)・`tool_calls`(ツールを実行した回数)・`stop_reason`・`is_error`・`error` です
 - 非対話なので、ツールの実行の前に確かめることはしません。`--allowedTools` に書いたツールは確かめずに実行し、書いていないツールはモデルに見せません
@@ -913,6 +914,7 @@ aibow-cli -p "<依頼>" --mcp-config mcp.json --strict-mcp-config --allowedTools
 | `AIBOW_SETTINGS` | `%APPDATA%\aibow\settings.json` | 設定ファイル(手で書く設定。aibow-server のつなぎ先 `serverUrl` など)。`mcpServers` を書くと、起動したときに `mcp.json` へ移す |
 | `AIBOW_SERVER_KEY` | なし | aibow-server の API キー(`aibow-server user key <名前>` で作ったもの)。つなぎ先を `settings.json` の `serverUrl` か `AIBOW_SERVER_URL` に手で書いて、ログインが要る aibow-server につなぐときだけ使う。設定の画面の「サーバー」でログインしたときは要らない(アプリ用のトークンを使う。0019)。settings.json の `serverKey` が優先 |
 | `AIBOW_API_KEY` | なし | aibow-cli が aibow-server につなぐときの API キー(`aibow-server user key <名前>` で作ったもの)。`--key-file` とアプリの鍵より強い(「コマンドラインから使う」)。画面のアプリは読まない |
+| `AIBOW_CLI_SESSIONS` | `%APPDATA%\aibow\cli-sessions.json` | aibow-cli の `--continue` で続ける会話(フォルダごとに、aibow-cli が最後に残した会話の ID とつなぎ先)。aibow-cli が書く。画面のアプリは読まない |
 | `AIBOW_SERVER_CERT` | なし | aibow-server の証明書のファイル(自己署名の証明書で HTTPS にしているとき)。`AIBOW_SERVER_KEY` と同じく、つなぎ先を手で書いたときだけ使う(画面でつないだときは、確かめたフィンガープリントで信頼する)。settings.json の `serverCert` が優先 |
 | `AIBOW_CONNECTION` | `%APPDATA%\aibow\connection.json` | 設定の画面の「サーバー」で決めた aibow-server のつなぎ先・信頼した証明書のフィンガープリント・アプリ用のトークン(DPAPI で包む)と、信頼した最後のつなぎ先(`known`。ログアウトしても残す)。aibow が書く。`serverUrl`・`AIBOW_SERVER_URL` を手で書いてあれば使わない |
 | `AIBOW_SERVER_URL` | なし | 生成を頼む aibow-server のつなぎ先(例: `http://127.0.0.1:8089`)。書けばアプリは llama.cpp を読み込まない。settings.json の `serverUrl` が優先(「画面のアプリを aibow-server につなぐ」) |

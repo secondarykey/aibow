@@ -63,6 +63,8 @@ type Args struct {
 	NoArgs bool
 	// Resume は --resume で続ける会話の ID(書かなければゼロ)
 	Resume uuid.UUID
+	// Continue は --continue(-c)。今いるフォルダで最後に残した会話を続ける(無ければ新しい会話。sessions.go)
+	Continue bool
 }
 
 // UsageError は引数の誤り(終了コード 2)。
@@ -129,6 +131,9 @@ func Parse(argv []string) (Args, error) {
 			continue
 		case "--no-save":
 			a.NoSave = true
+			continue
+		case "--continue", "-c":
+			a.Continue = true
 			continue
 		case "-h", "--help":
 			a.Help = true
@@ -223,6 +228,12 @@ func (a *Args) check() error {
 	if a.NoSave && a.Resume != (uuid.UUID{}) {
 		return usagef("--resume と --no-save は一緒に使えません(続けた分を残さないと、次に続けたときに抜けるため)")
 	}
+	if a.NoSave && a.Continue {
+		return usagef("--continue と --no-save は一緒に使えません(続けた分を残さないと、次に続けたときに抜けるため)")
+	}
+	if a.Continue && a.Resume != (uuid.UUID{}) {
+		return usagef("--continue と --resume は一緒に使えません(続ける会話はどちらか1つで決めてください)")
+	}
 	return nil
 }
 
@@ -246,6 +257,7 @@ aibow-server につないで、エージェントに1回の依頼をさせ、答
   --no-thinking                思考させない
   --no-save                    会話を aibow-server に残さない
   --resume <会話の ID>         残した会話を続ける
+  -c, --continue               このフォルダで最後に残した会話を続ける(無ければ新しい会話)
   --verbose                    ログを詳しくして、標準エラーにも出す
   --version                    バージョンを出す
 `

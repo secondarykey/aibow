@@ -32,6 +32,7 @@ func run() int {
 		StderrTerminal: cli.IsTerminal(os.Stderr),
 		SettingsPath:   env.String("AIBOW_SETTINGS", configFile("settings.json")),
 		ConnPath:       env.String("AIBOW_CONNECTION", configFile("connection.json")),
+		SessionsPath:   env.String("AIBOW_CLI_SESSIONS", configFile("cli-sessions.json")),
 		Version:        appversion.Version(),
 	}
 	if wd, err := os.Getwd(); err == nil {

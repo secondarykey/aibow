@@ -162,8 +162,10 @@ type Env struct {
 	Getenv func(string) string
 	// SettingsPath・ConnPath は、画面のアプリの settings.json・connection.json(つなぎ先を決めるのに読むだけ。書かない)
 	SettingsPath, ConnPath string
-	// Cwd は今いるフォルダ(--add-dir が無いときに読むだけのフォルダにする)
+	// Cwd は今いるフォルダ(--add-dir が無いときに読むだけのフォルダにする。--continue の最後の会話もフォルダごと)
 	Cwd string
+	// SessionsPath は、--continue で続ける最後の会話を覚えるファイル(cli-sessions.json。空なら覚えない。sessions.go)
+	SessionsPath string
 	// Version は aibow-cli のバージョン(MCP のサーバーに名乗る)
 	Version string
 }

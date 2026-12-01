@@ -126,9 +126,13 @@ func run(ctx context.Context, a Args, env Env, d deps) int {
 	}
 	logNotes(notes)
 
-	conv, err := openConversation(ctx, cs, st, a, d)
+	conv, err := openConversation(ctx, cs, st, a, env, d)
 	if err != nil {
 		return env.fail(err)
+	}
+	if !a.NoSave {
+		// 次の --continue で続けられるよう、このフォルダの最後の会話として覚える(返事がエラーでも、会話は残っているので覚える)
+		rememberConversation(env.SessionsPath, env.Cwd, d.server, conv.ID)
 	}
 	out := newOutput(a, env.Stdout)
 	prog := newProgress(env)
@@ -153,11 +157,19 @@ func run(ctx context.Context, a Args, env Env, d deps) int {
 	return out.finish(env)
 }
 
-// openConversation は、送る先の会話を決める。--resume ならその会話、無ければ新しい会話(--profile のプロファイルから)。
+// openConversation は、送る先の会話を決める。--resume ならその会話、--continue ならこのフォルダで最後に残した会話、
+// 無ければ新しい会話(--profile のプロファイルから)。
 // --model・--system-prompt・--append-system-prompt・--no-thinking があれば、その会話の設定を書き換える(決定事項 12・14)。
-func openConversation(ctx context.Context, cs *aibow.Conversations, st aibow.Store, a Args, d deps) (aibow.Conversation, error) {
+func openConversation(ctx context.Context, cs *aibow.Conversations, st aibow.Store, a Args, env Env, d deps) (aibow.Conversation, error) {
 	var conv aibow.Conversation
 	var err error
+	resumed := a.Resume != (uuid.UUID{})
+	if a.Continue {
+		conv, resumed, err = continueConversation(ctx, cs, env, d)
+		if err != nil {
+			return conv, err
+		}
+	}
 	if a.Resume != (uuid.UUID{}) {
 		conv, err = cs.GetOnly(ctx, a.Resume)
 		if errors.Is(err, aibow.ErrNotFound) {
@@ -167,7 +179,7 @@ func openConversation(ctx context.Context, cs *aibow.Conversations, st aibow.Sto
 		if err != nil {
 			return conv, fmt.Errorf("続ける会話 %s を読めません: %w", a.Resume, err)
 		}
-	} else {
+	} else if !resumed {
 		profile, err := findProfile(ctx, st, a.Profile)
 		if err != nil {
 			return conv, err
@@ -185,8 +197,27 @@ func openConversation(ctx context.Context, cs *aibow.Conversations, st aibow.Sto
 			return conv, fmt.Errorf("会話の設定を変えられません: %w", err)
 		}
 	}
-	log.Infof("会話 %s に送ります(%s。モデル %s)", conv.ID, map[bool]string{true: "続き", false: "新しい会話"}[a.Resume != (uuid.UUID{})], set.Model)
+	log.Infof("会話 %s に送ります(%s。モデル %s)", conv.ID, map[bool]string{true: "続き", false: "新しい会話"}[resumed], set.Model)
 	return conv, nil
+}
+
+// continueConversation は、このフォルダで最後に残した会話を読む(--continue)。覚えていない・もう無いなら ok=false(新しい会話で始める)。
+// 消された会話・ほかの人の会話(鍵を替えた)も、自分の会話の読み方では見えないので、新しい会話にする(2026-12-01、ユーザーと決めた)。
+func continueConversation(ctx context.Context, cs *aibow.Conversations, env Env, d deps) (aibow.Conversation, bool, error) {
+	id, ok := lastConversation(env.SessionsPath, env.Cwd, d.server)
+	if !ok {
+		log.Infof("このフォルダ(%s)で続ける会話が無いので、新しい会話で始めます", env.Cwd)
+		return aibow.Conversation{}, false, nil
+	}
+	conv, err := cs.GetOnly(ctx, id)
+	if errors.Is(err, aibow.ErrNotFound) {
+		log.Infof("このフォルダで最後に使った会話 %s が見つからないので(削除された・ほかの利用者の会話)、新しい会話で始めます", id)
+		return aibow.Conversation{}, false, nil
+	}
+	if err != nil {
+		return conv, false, fmt.Errorf("続ける会話 %s を読めません: %w", id, err)
+	}
+	return conv, true, nil
 }
 
 // findProfile は、--profile の名前のプロファイル(配られたものも)。名前が空ならゼロ(新しい会話で最初に選ばれるプロファイル)。

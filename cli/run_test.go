@@ -73,6 +73,8 @@ type harness struct {
 	stdin string
 	// stderrTerminal は、標準エラーを端末として動かすか(待っている間の様子を出す)
 	stderrTerminal bool
+	// sessions は、--continue の最後の会話を覚えるファイル
+	sessions string
 }
 
 func newHarness(t *testing.T, replies ...format.Output) *harness {
@@ -82,7 +84,8 @@ func newHarness(t *testing.T, replies ...format.Output) *harness {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	return &harness{st: st, ctx: addUser(t, st, "alice"), gen: &fakeGen{replies: replies}, cwd: t.TempDir()}
+	return &harness{st: st, ctx: addUser(t, st, "alice"), gen: &fakeGen{replies: replies}, cwd: t.TempDir(),
+		sessions: filepath.Join(t.TempDir(), "cli-sessions.json")}
 }
 
 func addUser(t *testing.T, st *store.SQLite, name string) context.Context {
@@ -100,7 +103,7 @@ func (h *harness) run(t *testing.T, argv ...string) (int, string, string) {
 	t.Helper()
 	var out, errb bytes.Buffer
 	env := Env{Stdin: strings.NewReader(h.stdin), Stdout: &out, Stderr: &errb, Cwd: h.cwd, Version: "test",
-		Getenv: func(string) string { return "" }}
+		Getenv: func(string) string { return "" }, SessionsPath: h.sessions}
 	a, err := Parse(argv)
 	if err != nil {
 		return env.fail(err), out.String(), errb.String()
@@ -398,5 +401,44 @@ func TestRunProgress(t *testing.T) {
 	}
 	if got := strings.Split(strings.TrimSpace(errs), "\n"); !slices.Equal(got, want) {
 		t.Errorf("様子: %q", got)
+	}
+}
+
+// --continue:このフォルダで最後に残した会話を続ける。無ければ・消されていれば新しい会話。ほかのフォルダの会話は続けない
+func TestRunContinue(t *testing.T) {
+	h := newHarness(t, format.Output{Content: "はい"})
+	count := func() int { return len(h.conversations(t)) }
+	messages := func(id uuid.UUID) int {
+		_, ms, _ := h.st.Conversation(h.ctx, id)
+		return len(ms)
+	}
+
+	// 覚えている会話が無ければ、新しい会話で始める
+	if code, _, errs := h.run(t, "-p", "はじめ", "-c"); code != ExitOK || count() != 1 {
+		t.Fatalf("code=%d err=%q 会話 %d", code, errs, count())
+	}
+	first := h.conversations(t)[0].ID
+	// --continue なしで残した会話も、次の --continue で続く(Claude Code と同じ)
+	if code, _, _ := h.run(t, "-p", "つづき", "--continue"); code != ExitOK || count() != 1 || messages(first) != 4 {
+		t.Fatalf("続けていません: code=%d 会話 %d 発言 %d", code, count(), messages(first))
+	}
+	// ほかのフォルダでは、そのフォルダの会話(無ければ新しい会話)
+	h.cwd = t.TempDir()
+	if code, _, _ := h.run(t, "-p", "べつ", "-c"); code != ExitOK || count() != 2 || messages(first) != 4 {
+		t.Fatalf("ほかのフォルダ: code=%d 会話 %d", code, count())
+	}
+	second := h.conversations(t)[0].ID
+	// 消された会話は、新しい会話で始める
+	if err := h.st.DeleteConversation(h.ctx, second); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := h.run(t, "-p", "また", "-c"); code != ExitOK || count() != 2 {
+		t.Fatalf("消された会話: code=%d 会話 %d", code, count())
+	}
+	// --no-save・--resume とは一緒に使えない
+	for _, argv := range [][]string{{"-p", "x", "-c", "--no-save"}, {"-p", "x", "-c", "--resume", first.String()}} {
+		if code, _, _ := h.run(t, argv...); code != ExitUsage {
+			t.Errorf("%v: %d", argv, code)
+		}
 	}
 }
