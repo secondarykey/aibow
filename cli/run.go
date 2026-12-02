@@ -80,6 +80,9 @@ func oneLine(s string) string {
 var initialApp = ui.InitialAppSettings(ui.InitialValues{GPULayers: 999, PresencePenalty: 1.5, HistoryTokens: 8192, ReplyTokens: 8192})
 
 func run(ctx context.Context, a Args, env Env, d deps) int {
+	if a.ListProfiles || a.ListModels {
+		return listItems(ctx, a, env, d) // 一覧を出して終わる(0075。依頼の文は読まない)
+	}
 	prompt, err := readPrompt(a, env)
 	if err != nil {
 		return env.fail(err)
@@ -222,26 +225,57 @@ func continueConversation(ctx context.Context, cs *aibow.Conversations, env Env,
 	return conv, true, nil
 }
 
-// findProfile は、--profile の名前のプロファイル(配られたものも)。名前が空ならゼロ(新しい会話で最初に選ばれるプロファイル)。
+// findProfile は、--profile のプロファイル(配られたものも)。名前か ID で選ぶ(ID は 0075)。名前が空ならゼロ(新しい会話で最初に選ばれるプロファイル)。
+// 自分のものと配られたものは同じ名前になり得る(0018 の決定事項 22)ので、名前が2つ以上に当たったら黙って選ばずに止め、ID を挙げる(0075 の決定事項 3)。
 func findProfile(ctx context.Context, st aibow.Store, name string) (uuid.UUID, error) {
 	if name == "" {
 		return uuid.UUID{}, nil
 	}
+	list, err := selectableProfiles(ctx, st)
+	if err != nil {
+		return uuid.UUID{}, err
+	}
+	if id, err := uuid.Parse(strings.TrimSpace(name)); err == nil {
+		for _, p := range list {
+			if p.ID == id {
+				return p.ID, nil
+			}
+		}
+		return uuid.UUID{}, fmt.Errorf("ID が %s のプロファイルはありません(アーカイブしたもの・配布が止まったものは選べません。使えるものは aibow-cli --list-profiles で出します)", id)
+	}
+	var hits, names []string
+	var found uuid.UUID
+	for _, p := range list {
+		names = append(names, p.Name)
+		if p.Name == name {
+			found = p.ID
+			hits = append(hits, profileKind(p)+": "+p.ID.String())
+		}
+	}
+	switch len(hits) {
+	case 1:
+		return found, nil
+	case 0:
+		return uuid.UUID{}, fmt.Errorf("プロファイル「%s」がありません(使えるもの: %s)", name, strings.Join(names, "・"))
+	}
+	return uuid.UUID{}, fmt.Errorf("プロファイル「%s」が %d つあります。--profile に ID を書いてください(%s)", name, len(hits), strings.Join(hits, "・"))
+}
+
+// selectableProfiles は、新しい会話で選べるプロファイル(アーカイブしたもの・配布が止まったものを除く。0075 の決定事項 4)。作った順。
+func selectableProfiles(ctx context.Context, st aibow.Store) ([]aibow.Profile, error) {
 	list, err := st.ListProfiles(ctx)
 	if err != nil {
-		return uuid.UUID{}, fmt.Errorf("プロファイルの一覧を読めません: %w", err)
+		return nil, fmt.Errorf("プロファイルの一覧を読めません: %w", err)
 	}
-	var names []string
-	for _, p := range list {
-		if p.Archived {
-			continue
-		}
-		if p.Name == name {
-			return p.ID, nil
-		}
-		names = append(names, p.Name)
+	return slices.DeleteFunc(list, func(p aibow.Profile) bool { return p.Archived || p.Withdrawn }), nil
+}
+
+// profileKind は、プロファイルのまとまり(新しい会話の画面と同じく、自分のものと配布されたものに分ける)。
+func profileKind(p aibow.Profile) string {
+	if p.Share != aibow.ShareNone {
+		return "配布"
 	}
-	return uuid.UUID{}, fmt.Errorf("プロファイル「%s」がありません(使えるもの: %s)", name, strings.Join(names, "・"))
+	return "自分"
 }
 
 // overrideSettings は、引数で会話の設定を変える。変えたら changed。

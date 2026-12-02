@@ -813,8 +813,9 @@ aibow-cli -p "<依頼>" --mcp-config mcp.json --strict-mcp-config --allowedTools
 | `--server <URL>` | つなぐ aibow-server(下の「つなぎ先と鍵」) |
 | `--key-file <パス>` | API キーを書いたファイル(1行目) |
 | `--fingerprint <SHA-256>` | 自己署名の証明書のフィンガープリント |
-| `--model <名前>` | 使うモデル(ID・一覧の名前・Ollama の名前のどれでも) |
-| `--profile <名前>` | 使うプロファイル(配られたものも) |
+| `--model <名前>` | 使うモデル(ID・一覧の名前・Ollama の名前のどれでも。`--list-models` で出ます) |
+| `--profile <名前か ID>` | 使うプロファイル(配られたものも)。新しい会話を作るときだけ効きます。自分のものと配られたものが同じ名前のとき(どちらも「既定」など)は止まるので、ID を書きます。ID は名前を変えても変わらないので、ほかのアプリの設定に書いておくときに向いています。ID は設定の「プロファイル」の画面(名前の下。横のボタンでコピー)か `--list-profiles` で出ます(0075) |
+| `--list-profiles` / `--list-models` | 使えるプロファイル(ID・自分のものか配布されたものか・既定の印・名前)/ モデル(ID・大きさ・書式・名前)を出して終わる。依頼の文は要りません。`--output-format json` なら JSON の配列(ほかのアプリが読むとき) |
 | `--system-prompt <文>` / `--append-system-prompt <文>` | システムプロンプトを置き換える / 後ろに足す |
 | `--no-thinking` | 思考させない |
 | `--no-save` | 会話を aibow-server に残さない(その回だけメモリの中で動かします) |
