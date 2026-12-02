@@ -65,6 +65,9 @@ type Args struct {
 	Version    bool
 	Help       bool
 	NoSave     bool
+	// ListProfiles・ListModels は、送らずにプロファイル・モデルの一覧を出して終わる(--list-profiles・--list-models。0075)
+	ListProfiles bool
+	ListModels   bool
 	// NoArgs は引数が1つも無かったか(端末から起動したら、使い方を出して終える。prompt.go)
 	NoArgs bool
 	// Resume は --resume で続ける会話の ID(書かなければゼロ)
@@ -138,6 +141,12 @@ func Parse(argv []string) (Args, error) {
 			continue
 		case "--no-save":
 			a.NoSave = true
+			continue
+		case "--list-profiles":
+			a.ListProfiles = true
+			continue
+		case "--list-models":
+			a.ListModels = true
 			continue
 		case "--continue", "-c":
 			a.Continue = true
@@ -246,6 +255,9 @@ func (a *Args) check() error {
 	if a.NoSave && a.Continue {
 		return usagef("--continue と --no-save は一緒に使えません(続けた分を残さないと、次に続けたときに抜けるため)")
 	}
+	if a.ListProfiles && a.ListModels {
+		return usagef("--list-profiles と --list-models は一緒に使えません(1回に1つの一覧を出します)")
+	}
 	if a.Continue && a.Resume != (uuid.UUID{}) {
 		return usagef("--continue と --resume は一緒に使えません(続ける会話はどちらか1つで決めてください)")
 	}
@@ -266,13 +278,15 @@ aibow-server につないで、エージェントに1回の依頼をさせ、答
   --add-dir <パス>             ファイルのツールで扱うフォルダ(何回も書けます。最初のものがメイン)
   --output-format <形>         text(既定)・json・stream-json
   --model <名前>               使うモデル
-  --profile <名前>             使うプロファイル
+  --profile <名前か ID>        使うプロファイル
   --system-prompt <文>         システムプロンプトを置き換える
   --append-system-prompt <文>  システムプロンプトの後ろに足す
   --no-thinking                思考させない
   --no-save                    会話を aibow-server に残さない
   --resume <会話の ID>         残した会話を続ける
   -c, --continue               このフォルダで最後に残した会話を続ける(無ければ新しい会話)
+  --list-profiles              使えるプロファイルの ID と名前を出す(依頼の文は要りません)
+  --list-models                使えるモデルの ID と名前を出す(依頼の文は要りません)
   --verbose                    ログを詳しくして、標準エラーにも出す
   --log-dir <フォルダ>         ログを書くフォルダ(AIBOW_LOG_DIR と同じ)
   --settings <パス>            読む settings.json(AIBOW_SETTINGS と同じ)
