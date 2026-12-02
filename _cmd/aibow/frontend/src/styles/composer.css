@@ -87,6 +87,12 @@ footer { border-top: 1px solid var(--border); background: var(--panel); padding:
 }
 .folder-browser-only .icon { flex-shrink: 0; color: var(--warn); }
 .folder-browser-only-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* aibow-cli で作った会話の印(0074)。選べるものではないので枠を付けず、控えめな色で押せない形にする(説明はマウスを乗せて読む) */
+.origin-note {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px;
+  font-size: 12.5px; color: var(--muted); cursor: default; white-space: nowrap;
+}
+.origin-note .icon { flex-shrink: 0; }
 /* この会話のツール(作業フォルダの隣)。使うものがあればレンチのアイコンの横に名前を枠付きで出す。
    押すと上に一覧が開く(入力欄の上にあるので、下に開くと入力欄に重なる) */
 .conv-tools { position: relative; font-size: 12.5px; color: var(--muted); }

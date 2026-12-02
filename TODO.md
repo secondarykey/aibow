@@ -80,5 +80,5 @@ C(0040)と I(0028)は OK / NG を決めずに**確認済み扱い**にした(再
 | ⬜ | 高速化(1)の描き直し:React の開発者ツール(「描き直しを光らせる」)で、生成中に過去の吹き出しとコードブロックが光らない(生成中の返事だけが光る) | [0068-speed-1.md](_docs/features/0068-speed-1.md) の完了の条件 2 |
 | ⬜ | 大きなソースを分けた(0070):いつもの使い方で画面を触って、前と変わりが無い(見た目・送信・設定の画面の開け閉め・一覧) | [0070-split-large-sources.md](_docs/features/0070-split-large-sources.md) の完了の条件 6 |
 | ⬜ | 本文で探す(古い版との組み合わせ):新しいアプリを古い aibow-server につなぐと、一覧の「本文に当たった会話」に「この aibow-server では本文を探せません(更新すると探せます)」と出る(テストだけで、画面では見ていない) | [0072-search-messages.md](_docs/features/0072-search-messages.md) の完了の条件 3 |
-| ⬜ | aibow-cli:aibow-server(127.0.0.1・ログインなし)を起動して `aibow-cli -p "今何時?" --allowedTools get_current_time` が時刻を含む答えを書き、終了コード 0 で終わる。メモ帳から `claude` の代わりに呼んでメモを編集できる | [0071-cli.md](_docs/features/0071-cli.md) の完了の条件 1・10 |
 | ⬜ | 画面のアプリを `--db D:/tmp/x/aibow.db --log-dir D:/tmp/x/logs` を付けて起動すると、その DB とログのフォルダを使う。知らない引数(`--nope`)を付けると、ウィンドウとログに理由が出る | [0073-startup-args.md](_docs/features/0073-startup-args.md) の完了の条件 1・2 |
+| ⬜ | 新しい aibow-server につないだ aibow-cli で会話を作ると、アプリ(サーバーモード)とブラウザの一覧で名前の右に端末のアイコンが出て、開くと入力欄の上にも出る。ほかの会話には出ない | [0074-cli-origin-mark.md](_docs/features/0074-cli-origin-mark.md) の完了の条件 1〜3 |

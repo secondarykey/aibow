@@ -291,6 +291,11 @@ export interface Conversation {
     "updated_at": string;
 
     /**
+     * Origin は、どこで作った会話か(0074)。空はアプリ・ブラウザ、OriginCLI は aibow-cli。作るときにだけ書き、UpdateConversation では変わらない
+     */
+    "origin"?: string;
+
+    /**
      * 共有(0018 の 11-2)。Share は共有の範囲(ShareNone 非公開 / ShareAll 全員 / ShareUsers 指定した人。プロファイルと同じ値)、
      * ShareWith は相手の名前(会話1つを読んだときだけ入る)。変えるのは SetConversationShare(UpdateConversation では変わらない)
      */

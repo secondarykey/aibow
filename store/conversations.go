@@ -17,7 +17,7 @@ import (
 
 // ---- 会話 -------------------------------------------------------------------------------
 
-const conversationColumns = "id, title, settings, profile_id, created_at, updated_at"
+const conversationColumns = "id, title, settings, profile_id, created_at, updated_at, origin"
 
 // conversationSelect は、会話を読むときの列(保存する列 + 共有の範囲)。
 const conversationSelect = "SELECT " + conversationColumns + ", share FROM conversations"
@@ -26,7 +26,7 @@ func scanConversation(r rowScanner) (aibow.Conversation, error) {
 	var c aibow.Conversation
 	var id, settings, created, updated string
 	var profile sql.NullString // プロファイルに紐づける前の会話は NULL
-	if err := r.Scan(&id, &c.Title, &settings, &profile, &created, &updated, &c.Share); err != nil {
+	if err := r.Scan(&id, &c.Title, &settings, &profile, &created, &updated, &c.Origin, &c.Share); err != nil {
 		return c, err
 	}
 	var err error
@@ -123,8 +123,8 @@ func (s *SQLite) CreateConversation(ctx context.Context, c aibow.Conversation) e
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, "INSERT INTO conversations ("+conversationColumns+", owner) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		c.ID.String(), c.Title, string(settings), nullID(c.ProfileID), formatTime(c.CreatedAt), formatTime(c.UpdatedAt), owner)
+	_, err = s.db.ExecContext(ctx, "INSERT INTO conversations ("+conversationColumns+", owner) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		c.ID.String(), c.Title, string(settings), nullID(c.ProfileID), formatTime(c.CreatedAt), formatTime(c.UpdatedAt), c.Origin, owner)
 	return err
 }
 

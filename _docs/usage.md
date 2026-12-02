@@ -824,6 +824,7 @@ aibow-cli -p "<依頼>" --mcp-config mcp.json --strict-mcp-config --allowedTools
 | `--log-dir <フォルダ>` / `--settings <パス>` / `--connection <パス>` / `--sessions <パス>` | ログを書くフォルダ / 読む `settings.json` / 読む `connection.json` / `--continue` で続ける会話の記録。環境変数 `AIBOW_LOG_DIR`・`AIBOW_SETTINGS`・`AIBOW_CONNECTION`・`AIBOW_CLI_SESSIONS` と同じで、引数が強い(0073) |
 | `--version` / `-h` | バージョン / 使い方を出す |
 
+- aibow-cli で作った会話は、アプリとブラウザの一覧に端末のアイコン付きで出ます(開くと入力欄の上にも出ます)。ツール・MCP のサーバー・フォルダは会話に残さないので、アプリやブラウザで続けると、その会話のプロファイルのツールで続きます(0074)
 - `--resume`・`--continue` で続けるときも、ツール・MCP のサーバー・フォルダはその回の引数で決めます(会話には残しません)。モデル・システムプロンプトは、引数があればその会話の設定を書き換えます
 - 終了コードは、`0` が答えを書けた、`1` が生成・ツール・つなぎ先のエラー(理由を標準エラーに1行)、`2` が引数の誤りです
 - `json` の出力は `result`(答え)・`conversation_id`(`--no-save` なら空)・`model`・`usage`(トークン数)・`tool_calls`(ツールを実行した回数)・`stop_reason`・`is_error`・`error` です

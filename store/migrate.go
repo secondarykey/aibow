@@ -295,6 +295,11 @@ ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0;
 UPDATE profiles SET rules = json_remove(json_set(rules, '$.workspace', json_extract(rules, '$.folder')), '$.folder')
 WHERE json_extract(rules, '$.folder') IS NOT NULL;
 `,
+	// 版 25: 会話をどこで作ったか(0074)。空はアプリ・ブラウザ(今ある会話もこれ)、aibow-cli は aibow-cli で作った会話。
+	// 作るときにだけ書く。設定(settings の JSON)に入れないのは、設定は画面から書き換えるもので、作ったときの事実とは違うため
+	`
+ALTER TABLE conversations ADD COLUMN origin TEXT NOT NULL DEFAULT '';
+`,
 }
 
 func migrate(db *sql.DB) error {

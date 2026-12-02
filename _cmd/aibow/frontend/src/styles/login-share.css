@@ -36,6 +36,8 @@
 
 /* 会話の共有と管理者が読む(0018 の 11-2)。ほかの人に共有された会話は自分の会話と同じ一覧に混ぜ、同じ共有のアイコンを強調の色にして見分ける(0055) */
 .share-mark { flex-shrink: 0; margin-left: 4px; color: var(--muted); font-size: 12px; vertical-align: -1px; }
+/* aibow-cli で作った会話の印(一覧。0074)。共有の印と同じ大きさと色 */
+.origin-mark { flex-shrink: 0; margin-left: 4px; color: var(--muted); font-size: 12px; vertical-align: -1px; }
 .share-mark.received, .read-banner .received { color: var(--accent); }
 /* 共有された会話の行:名前は省略して縮め、持ち主の名前は右に残す(0055 の未決事項 2) */
 .conversation.shared .title { display: flex; align-items: center; }
