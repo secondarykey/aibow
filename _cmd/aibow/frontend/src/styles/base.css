@@ -63,9 +63,11 @@ body {
 }
 .titlebar button { --wails-draggable: no-drag; }
 .conversation-title {
-  min-width: 0; font-size: 13px; font-weight: 600;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  min-width: 0; font-size: 13px; font-weight: 600; display: flex; align-items: center;
 }
+.conversation-title-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 名前の横の印(一覧の行と同じ .origin-mark / .share-mark。login-share.css)。文字が少し大きいので、印も合わせて少し大きくし、少し離す */
+.conversation-title .origin-mark, .conversation-title .share-mark { font-size: 13px; margin-left: 6px; }
 .window-controls { margin-left: auto; display: flex; align-self: stretch; }
 .window-controls button {
   width: 46px; border: none; border-radius: 0; background: transparent; font-size: 15px;

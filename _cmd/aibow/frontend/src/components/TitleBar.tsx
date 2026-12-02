@@ -1,4 +1,4 @@
-// チャット側の一番上: Frameless ウィンドウのタイトルバー。開いている会話の名前を出す。
+// チャット側の一番上: Frameless ウィンドウのタイトルバー。開いている会話の名前と、一覧の行と同じ印(aibow-cli・共有。ConversationMarks.tsx)を出す。
 //
 // Frameless(main.go)にすると OS のタイトルバーが無くなるので、ウィンドウを動かす場所と
 // 最小化・最大化・閉じるのボタンを自分で用意する。
@@ -7,7 +7,7 @@
 // Go に「ウィンドウを動かして」と頼む。ボタンには no-drag を付けて、押せるようにする。
 // 会話の一覧の上(ハンバーガーの横)もドラッグできる(ConversationList.tsx)。
 import { useEffect, useState } from "react";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { appWindow } from "../backend";
 import { LuCopy, LuMinus, LuSquare, LuX } from "react-icons/lu";
 
@@ -18,7 +18,7 @@ export function toggleMaximiseOnDoubleClick(e: MouseEvent) {
   appWindow.toggleMaximise();
 }
 
-export function TitleBar({ title }: { title: string }) {
+export function TitleBar({ title, marks }: { title: string; marks?: ReactNode }) {
   // 最大化しているかで、ボタンのアイコンを変える(元に戻す = 重なった四角)
   const [maximised, setMaximised] = useState(false);
   useEffect(() => {
@@ -30,7 +30,11 @@ export function TitleBar({ title }: { title: string }) {
 
   return (
     <div className="titlebar" onDoubleClick={toggleMaximiseOnDoubleClick}>
-      <span className="conversation-title" title={title}>{title}</span>
+      {/* 名前は長ければ省略して縮め、印は削らずに右に残す(一覧の共有された会話の行と同じ) */}
+      <span className="conversation-title">
+        <span className="conversation-title-text" title={title}>{title}</span>
+        {marks}
+      </span>
       <div className="window-controls">
         <button title="最小化" onClick={() => appWindow.minimise()}><LuMinus /></button>
         <button title={maximised ? "元に戻す" : "最大化"} onClick={() => appWindow.toggleMaximise()}>

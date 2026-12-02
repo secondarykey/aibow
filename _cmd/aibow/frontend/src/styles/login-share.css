@@ -39,6 +39,8 @@
 /* aibow-cli で作った会話の印(一覧。0074)。共有の印と同じ大きさと色 */
 .origin-mark { flex-shrink: 0; margin-left: 4px; color: var(--muted); font-size: 12px; vertical-align: -1px; }
 .share-mark.received, .read-banner .received { color: var(--accent); }
+/* 管理者として読んでいる会話の印(タイトルバー)。読む画面の上の帯と同じ色 */
+.share-mark.admin-read { color: var(--warn); }
 /* 共有された会話の行:名前は省略して縮め、持ち主の名前は右に残す(0055 の未決事項 2) */
 .conversation.shared .title { display: flex; align-items: center; }
 .conversation.shared .title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
