@@ -20,6 +20,7 @@ export interface ToolView {
   allowedBy?: string; // 確認するはずのツールを確認せずに実行した理由(worktree の中なので、この会話で許したコマンド、など。0076)
   elided?: boolean; // 今の組の中の compact で、モデルには結果を省略して渡している(0040。札より短い結果は省略しないので付けない)
   confirm?: ConfirmRequest; // 実行前の確認を待っている(書き換えるツール)。カードに差分と「実行する / 拒否」を出す
+  output?: string;  // 実行中の出力の最後の行(0077)。カードの下の枠に出す。保存しないので、結果が届いたら無くなる
   decision?: Confirmation;  // 確認への答え(保存されている。拒否したら状態を「拒否」にする)
 }
 
@@ -215,6 +216,30 @@ export function withConfirm(steps: StepView[] | undefined, req: ConfirmRequest |
       return { ...t, confirm: req };
     }),
   }));
+}
+
+// withOutput は、実行中の呼び出しのカード(まだ結果の無い最初のカード)に、実行中の出力の最後の行を付ける(0077)。
+export function withOutput(steps: StepView[] | undefined, output: string): StepView[] | undefined {
+  if (!steps || !output) return steps;
+  let done = false;
+  return steps.map(s => ({
+    ...s,
+    tools: s.tools.map(t => {
+      if (done || t.result !== undefined) return t;
+      done = true;
+      return { ...t, output };
+    }),
+  }));
+}
+
+// LIVE_LINES は、実行中のカードの下に出す出力の行数(0077 の未決事項 1 の案)
+export const LIVE_LINES = 10;
+
+// lastLines は、届いた出力 text の最後の n 行。単独の CR(進み具合の棒を同じ行に描き直すコマンド)は「その行を描き直す」と読み、
+// 最後に描いた形だけを残す(0077 の決定事項 9)。最後の空行(出力が改行で終わる)は数えない
+export function lastLines(text: string, n: number): string {
+  const lines = text.replace(/\n$/, "").split("\n").map(line => line.slice(line.lastIndexOf("\r") + 1));
+  return lines.slice(-n).join("\n");
 }
 
 // processLabel は、ツールを使った送信の「答えまでの過程」の枠の見出し。秒数は送信から答えを書き始めるまでの時間で、

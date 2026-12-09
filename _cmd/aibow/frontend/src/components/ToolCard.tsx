@@ -12,6 +12,7 @@
 // MCP のサーバーのツールは中身が見えないので、全部確認する。差分の代わりに、サーバーに渡す引数(JSON)を出す。
 // MCP のツールは、名前の前にサーバーの名前を小さく出す(モデルに見せる名前は「サーバーの名前__ツールの名前」なので、前の部分は外して出す)。
 // 答えると Go の待っているループに届き、受け取られたら確認を閉じて「実行中… N秒」にする(0049)。結果が届いたら、ほかのカードと同じく畳んだ1行に戻る。
+// 実行中は、届いた出力(tool_output。go test の出力など)の最後の 10 行を、カードのすぐ下の枠に出す(0077)。結果が届いたら消える。
 // 作業の予定(update_plan。0037)は、引数と結果ではなく、予定のチェックリストとして出す(PlanCard)。
 import { useEffect, useState } from "react";
 import { LuBan, LuCheck, LuFolder, LuGitBranch, LuHourglass, LuLoaderCircle, LuShieldCheck, LuWrench, LuX } from "react-icons/lu";
@@ -41,61 +42,66 @@ export function ToolCard({ tool, generating, onAnswer }: Props) {
   // MCP のツールの名前は「サーバーの名前__ツールの名前」(名前空間の代わり)。サーバーの名前は枠で出すので、名前からは外す
   const prefix = server ? [...server].map(c => /[A-Za-z0-9_-]/.test(c) ? c : "_").join("") + "__" : "";
   const name = prefix && tool.name.startsWith(prefix) ? tool.name.slice(prefix.length) : tool.name;
+  // 実行中の出力の最後の行(0077)。畳んだままでも見えるよう、カードのすぐ下に続けて出す(details の中は畳むと見えないため)
+  const live = state === "running" && generating && tool.output ? tool.output : "";
   return (
-    // 確認を待っている間だけ開いたままにする(open を外すと、ふだんの畳んだ1行に戻る)
-    <details className={`tool-card ${state}`} open={tool.confirm ? true : undefined}>
-      <summary>
-        <LuWrench className="tool-icon" />
-        {server && <span className="tool-server">{server}</span>}
-        <code title={server ? `MCP のサーバー ${server} のツール(モデルに見せる名前: ${tool.name})` : TOOL_LABELS[tool.name]}>{name || "(読み取れない呼び出し)"}</code>
-        {state === "confirm" && <span className="tool-status"><LuHourglass /> 確認待ち</span>}
-        {state === "running" && generating && <span className="tool-status"><LuLoaderCircle className="spin" /> 実行中… {sec}秒</span>}
-        {state === "ok" && <span className="tool-status"><LuCheck /> {tool.sec?.toFixed(2)}秒</span>}
-        {state === "rejected" && <span className="tool-status" title={rejectedTitle(tool)}><LuBan /> {rejectedLabel(tool)}</span>}
-        {state === "ok" && tool.decision?.remember === ToolPolicy.ToolAllow && (
-          tool.decision.for_reply
-            ? <span className="tool-tag" title={`${rememberTarget(tool)}は、この返事が終わるまで確認せずに実行する`}>この返事の間は聞かない</span>
-            : <span className="tool-tag" title={`${rememberTarget(tool)}は、この会話では今後確認せずに実行する`}>この会話では今後聞かない</span>
-        )}
-        {state !== "confirm" && tool.allowedBy && <span className="tool-tag" title={tool.allowedBy}>確認なし</span>}
-        {state === "error" && <span className="tool-status"><LuX /> エラー</span>}
-        {tool.elided && (
-          <span className="tool-tag" title="会話の上限に収めるため、モデルにはこの結果を省いて、短い一文だけを渡しています。ここに出ている結果は保存したままです">省略して渡した</span>
-        )}
-      </summary>
-      <div className="tool-body">
-        {tool.confirm ? (
-          // key: 1つの呼び出しで確認が2回来る(呼ぶ前の確認と、MCP のサーバーからの確認。0007)ので、確認ごとに作り直して「答えた」の状態を持ち越さない
-          <Confirm key={tool.confirm.id} req={tool.confirm} name={name} server={server} onAnswer={onAnswer} />
-        ) : tool.raw ? (
-          <>
-            <div className="tool-label">モデルが書いた呼び出し</div>
-            <pre>{tool.raw}</pre>
-          </>
-        ) : (
-          <>
-            <div className="tool-label">引数</div>
-            {tool.args.length === 0 ? <pre className="tool-none">(なし)</pre> : (
-              <pre>{tool.args.map(a => `${a.name}: ${a.value}`).join("\n")}</pre>
-            )}
-          </>
-        )}
-        {tool.allowedBy && !tool.confirm && (
-          // 確認せずに実行した理由(0076 の決定事項 9)
-          <p className="tool-notice"><LuShieldCheck /> {tool.allowedBy}</p>
-        )}
-        {tool.notice && (
-          // アプリが実行の前にしたこと(worktree を作った、など)。モデルには渡していない
-          <p className="tool-notice"><LuGitBranch /> {tool.notice}</p>
-        )}
-        {!running && (
-          <>
-            <div className="tool-label">結果</div>
-            <pre>{tool.result}</pre>
-          </>
-        )}
-      </div>
-    </details>
+    <>
+      {/* 確認を待っている間だけ開いたままにする(open を外すと、ふだんの畳んだ1行に戻る) */}
+      <details className={`tool-card ${state}${live ? " has-live" : ""}`} open={tool.confirm ? true : undefined}>
+        <summary>
+          <LuWrench className="tool-icon" />
+          {server && <span className="tool-server">{server}</span>}
+          <code title={server ? `MCP のサーバー ${server} のツール(モデルに見せる名前: ${tool.name})` : TOOL_LABELS[tool.name]}>{name || "(読み取れない呼び出し)"}</code>
+          {state === "confirm" && <span className="tool-status"><LuHourglass /> 確認待ち</span>}
+          {state === "running" && generating && <span className="tool-status"><LuLoaderCircle className="spin" /> 実行中… {sec}秒</span>}
+          {state === "ok" && <span className="tool-status"><LuCheck /> {tool.sec?.toFixed(2)}秒</span>}
+          {state === "rejected" && <span className="tool-status" title={rejectedTitle(tool)}><LuBan /> {rejectedLabel(tool)}</span>}
+          {state === "ok" && tool.decision?.remember === ToolPolicy.ToolAllow && (
+            tool.decision.for_reply
+              ? <span className="tool-tag" title={`${rememberTarget(tool)}は、この返事が終わるまで確認せずに実行する`}>この返事の間は聞かない</span>
+              : <span className="tool-tag" title={`${rememberTarget(tool)}は、この会話では今後確認せずに実行する`}>この会話では今後聞かない</span>
+          )}
+          {state !== "confirm" && tool.allowedBy && <span className="tool-tag" title={tool.allowedBy}>確認なし</span>}
+          {state === "error" && <span className="tool-status"><LuX /> エラー</span>}
+          {tool.elided && (
+            <span className="tool-tag" title="会話の上限に収めるため、モデルにはこの結果を省いて、短い一文だけを渡しています。ここに出ている結果は保存したままです">省略して渡した</span>
+          )}
+        </summary>
+        <div className="tool-body">
+          {tool.confirm ? (
+            // key: 1つの呼び出しで確認が2回来る(呼ぶ前の確認と、MCP のサーバーからの確認。0007)ので、確認ごとに作り直して「答えた」の状態を持ち越さない
+            <Confirm key={tool.confirm.id} req={tool.confirm} name={name} server={server} onAnswer={onAnswer} />
+          ) : tool.raw ? (
+            <>
+              <div className="tool-label">モデルが書いた呼び出し</div>
+              <pre>{tool.raw}</pre>
+            </>
+          ) : (
+            <>
+              <div className="tool-label">引数</div>
+              {tool.args.length === 0 ? <pre className="tool-none">(なし)</pre> : (
+                <pre>{tool.args.map(a => `${a.name}: ${a.value}`).join("\n")}</pre>
+              )}
+            </>
+          )}
+          {tool.allowedBy && !tool.confirm && (
+            // 確認せずに実行した理由(0076 の決定事項 9)
+            <p className="tool-notice"><LuShieldCheck /> {tool.allowedBy}</p>
+          )}
+          {tool.notice && (
+            // アプリが実行の前にしたこと(worktree を作った、など)。モデルには渡していない
+            <p className="tool-notice"><LuGitBranch /> {tool.notice}</p>
+          )}
+          {!running && (
+            <>
+              <div className="tool-label">結果</div>
+              <pre>{tool.result}</pre>
+            </>
+          )}
+        </div>
+      </details>
+      {live && <pre className="tool-live">{live}</pre>}
+    </>
   );
 }
 

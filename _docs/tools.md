@@ -27,6 +27,7 @@
 | `tool/editmatch.go` | `edit_file` の `old_string` が字下げだけ違うときに、ファイルの字下げに合わせて見つける(`looseMatch`) |
 | `tool/git.go` | 読むだけの Git のツール `git_status` / `git_diff`(0041 の段2。リポジトリで git があるときだけ出す `GitIn`)。確認しない |
 | `tool/command.go` | コマンドのツール `run_command`(時間の上限 120 秒・出力の切り方・結果の書き方)。実行前に確認する |
+| `tool/output.go` | ツールの実行中の出力の書き先を ctx で運ぶ(`WithOutput` / `OutputOf`)と、`run_command` の出力をまとめて渡す係(`liveOutput`。0077) |
 | `tool/shell_windows.go` / `tool/shell_unix.go` | どのシェルで動かすか(cmd.exe / `/bin/sh`) |
 | `internal/proc/` | 子プロセスまでまとめて止める仕組み(Windows はジョブオブジェクト、それ以外はプロセスグループ)。`run_command` と MCP のサーバーで使う(0006 で `tool` から移した) |
 | `tool/confirm.go` | 実行前に確認が要るツールの印(`Confirmable`)と、確認の画面に出す内容(`Preview`: パス・上書きか・差分)。差分は `github.com/pkg/diff` |
@@ -418,6 +419,10 @@ Each command starts in the main folder "aibow" unless you pass folder; a cd does
 
 - `run_command`: 作業フォルダ(ワークスペースのフォルダが複数なら、引数 `folder` で選んだフォルダ。省けばメイン)をカレントにしてシェルで実行し、出力と終了コードを返す。実行前に確認する(確認のカードにはコマンドを出す)
 - コマンドは何でもできるので、ファイルのツールの `os.Root` のように仕組みでは縛れない。実行前の確認が唯一の守り
+- **実行中の出力も見せる**(0077):呼んだ側が ctx に出力の書き先を入れていれば(`tool.WithOutput`。取り出すのは `tool.OutputOf`)、出力をためて **0.5 秒に1回まで**、増えた分を書き先に渡す(`tool/output.go` の `liveOutput`)。
+  1回に渡すのは最大 4 KB で、超えたら前を捨てて末尾を渡す。CRLF は LF に、UTF-8 でないバイトは `?` に(結果と同じ扱い)、途中で切れた文字と末尾の CR は次の回に回す。単独の CR はそのまま渡す(読む側が「行を描き直す」と読む)。
+  終わる直前の残りは渡さない(すぐに結果が届く)。**モデルに渡す結果は今までどおり**で、途中の出力は見せるだけ(保存もしない)。
+  会話の仕組みは `runTool` で書き先を入れ、届いた文を `tool_output` のイベントにする(ログには出さない)。aibow の中の MCP のサーバー越しでは、進み具合の通知で運ぶ([mcp.md](mcp.md) の「進み具合の通知」)
 - **Windows**:`cmd.exe /d /v:on /s /c "chcp 65001 >nul && cmd.exe /d /s /c "!AIBOW_COMMAND!""`(コマンドは環境変数 `AIBOW_COMMAND`)。窓は出さない(`CREATE_NO_WINDOW`)
   - 同じ cmd.exe の中で `chcp 65001` しても組み込みのコマンドは Shift_JIS のままなので、chcp の後に起動した cmd.exe で動かす(cmd.exe 自身のメッセージは英語になる)
   - コマンドを遅延展開(`!変数!`)で渡すのは、外側の cmd.exe にコマンドの中の `" & |` を解釈させないため

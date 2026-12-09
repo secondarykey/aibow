@@ -83,9 +83,17 @@ func (l *lineLogger) output(line string) {
 		log.Info(l.prefix + dir + " " + shorten(body))
 		return
 	}
-	log.Info(l.prefix + dir + " " + summary)
+	if summary == progressMethod {
+		// 進み具合の通知は、実行中のコマンドの出力を 0.5 秒ごとに運ぶので、Info に出すとログが埋まる(0077 の決定事項 11)。Debug だけにする
+		log.Debug(l.prefix + dir + " " + summary)
+	} else {
+		log.Info(l.prefix + dir + " " + summary)
+	}
 	log.Debug(l.prefix + dir + " " + shorten(body))
 }
+
+// progressMethod は進み具合の通知の名前。通知は id が無く、名前(params.name)も持たないので、要約はこの名前だけになる
+const progressMethod = "notifications/progress"
 
 // direction は LoggingTransport の書き方を、向きの矢印と JSON に分ける。
 func direction(line string) (dir, body string, ok bool) {

@@ -161,6 +161,7 @@ func (t *remoteTool) call(ctx context.Context, params *mcp.CallToolParams) (*mcp
 	rctx, cancel := context.WithTimeout(ctx, t.limit)
 	defer cancel()
 	defer context.AfterFunc(t.stopped, cancel)() // サーバーを止めたら、実行中の呼び出しも打ち切る
+	defer progress.track(ctx, params)()          // 実行中の出力を見せる先があれば、進み具合の札を付ける(progress.go。0077)
 	res, err := t.session.CallTool(rctx, params)
 	switch {
 	case t.stopped.Err() != nil && ctx.Err() == nil:

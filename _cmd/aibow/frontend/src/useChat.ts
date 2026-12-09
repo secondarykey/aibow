@@ -122,7 +122,7 @@ export function useChat(t: Transcript, setBusy: (b: Busy) => void, convs: Conver
     const errors: ErrorNote[] = [];
     runErrors.current[id] = errors; // 前の送信のエラーは、もう出し直さない
     const l: Live = {
-      convId: id, itemId: null, userItemId, thinkStart: 0, processStart: 0, saved: [], confirm: null,
+      convId: id, itemId: null, userItemId, thinkStart: 0, processStart: 0, saved: [], confirm: null, output: "",
       view: { generating: true, waiting: true, thinking: "", thinkLabel: "", content: "", summarizing: manual, summary: "" },
     };
     l.itemId = addAssistant(l.view);

@@ -78,7 +78,7 @@ Ollama の保存先は Ollama と同じ `OLLAMA_MODELS`。意味と既定値は 
 - Go → 画面は Wails のイベント(`ui.Notifier` を `wailsNotifier` が Wails のイベントにする。画面は `backend.ts` の `onChat` / `onModelLoaded` で受け取る)。`chat` イベントは `RegisterEvent[aibow.ChatEvent]` で型を登録してあり、画面では `ev.data` が `ChatEvent` 型になる。
   `type` は `user`(保存したユーザーの発言。画面は ID を表示に付ける)/ `summarizing` / `summary`(要約の断片)/ `compact`(compact した・要約に失敗した)/
   `usage`(メーター)/ `prompt` / `thinking` / `content` / `reply`(返事を1件保存した。ツールを使うと1回の送信で何回も来る)/
-  `tool_start` / `confirm`(ツールの実行前の確認を待っている)/ `tool_result`(ツールの結果を保存した)/ `notice`(お知らせ。画面はトースト)/ `worktree`(会話の worktree を作った。0039)/ `error` / `done`
+  `tool_start` / `confirm`(ツールの実行前の確認を待っている)/ `tool_output`(実行中のツールの出力。見せるだけで保存しない。0077)/ `tool_result`(ツールの結果を保存した)/ `notice`(お知らせ。画面はトースト)/ `worktree`(会話の worktree を作った。0039)/ `error` / `done`
 - `conversation_id` が付いていて、画面は表示中の会話のものだけを出す。`done` には Go が保存した最後の返事(`reply`)が入る。
   画面は `reply` / `tool_result` で届いた保存済みの発言から吹き出しを作る([_docs/tools.md](../../_docs/tools.md))
 - `Send` の戻り値とイベントは別経路で届き順序が保証されないので、終わりは必ず `done` イベントで判定する(`Compact` も同じ)
