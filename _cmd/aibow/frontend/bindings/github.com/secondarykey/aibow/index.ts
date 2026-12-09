@@ -4,6 +4,7 @@
 export type {
     AppSettings,
     ChatEvent,
+    Check,
     CompactInfo,
     CompactStats,
     Compaction,

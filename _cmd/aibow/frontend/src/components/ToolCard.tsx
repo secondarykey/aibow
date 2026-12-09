@@ -109,7 +109,7 @@ export function ToolCard({ tool, generating, onAnswer }: Props) {
 // useElapsed は、active になってからの秒数(1秒ごとに増える)。実行中のカードの「実行中… N秒」に使う(0049 の決定事項 8)。
 // Go に新しい知らせは足さず、画面で数える。確認したツールは答えて確認を閉じた時から、確認の無いツールはカードが実行中で出た時から数える
 // (別の会話を開いて戻ると、カードを作り直すので 0 から数え直す)
-function useElapsed(active: boolean): number {
+export function useElapsed(active: boolean): number {
   const [sec, setSec] = useState(0);
   useEffect(() => {
     if (!active) return;

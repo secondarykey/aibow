@@ -13,7 +13,8 @@ import (
 //
 // 方式は LIKE '%語%' の部分一致で、索引は使わない(発言を1件ずつ読む)。個人の会話の量なら十分に速く、1 文字の語でも引ける。
 // 遅くなったら FTS5(trigram)の索引を足す(0072 の「あとで FTS5 を足すとき」)。
-// 持ち主の条件は会話の読み出しと同じ(conversations.owner)。結合して絞るので、ほかの人の会話の発言は当たらない
+// 持ち主の条件は会話の読み出しと同じ(conversations.owner)。結合して絞るので、ほかの人の会話の発言は当たらない。
+// アプリが go build・go test を動かした確認の発言(0078。role は user)は、ユーザーが書いた質問ではないので探さない
 func (s *SQLite) SearchMessages(ctx context.Context, q aibow.SearchQuery) ([]aibow.SearchHit, error) {
 	owner, err := s.owner(ctx)
 	if err != nil {
@@ -40,7 +41,7 @@ func (s *SQLite) SearchMessages(ctx context.Context, q aibow.SearchQuery) ([]aib
 	// UUIDv7 は先頭が作成時刻なので、ID の降順 = 新しい順
 	rows, err := s.db.QueryContext(ctx, `SELECT m.id, m.conversation_id, m.role, m.content, m.thinking, m.created_at
 		FROM messages m JOIN conversations c ON c.id = m.conversation_id
-		WHERE c.owner = ? AND m.role IN ('user', 'assistant') AND `+match+`
+		WHERE c.owner = ? AND m.role IN ('user', 'assistant') AND m.check_result IS NULL AND `+match+`
 		ORDER BY m.id DESC LIMIT ?`, args...)
 	if err != nil {
 		return nil, err

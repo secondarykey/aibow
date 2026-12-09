@@ -79,6 +79,51 @@ export interface ChatEvent {
 }
 
 /**
+ * Check は、確認1回の記録(StoredMessage.Check。決定事項 H)。
+ */
+export interface Check {
+    /**
+     * 動かしたコマンド
+     */
+    "command": string;
+
+    /**
+     * 通った(終了コードが 0)
+     */
+    "passed": boolean;
+
+    /**
+     * 終了コード(時間切れ・起動できなかったときは -1)
+     */
+    "code": number;
+
+    /**
+     * かかった秒数
+     */
+    "sec": number;
+
+    /**
+     * 1回の送信の中で何回目の確認か(1〜maxChecks)
+     */
+    "round": number;
+
+    /**
+     * 時間の上限(120 秒)で止めた
+     */
+    "timeout"?: boolean;
+
+    /**
+     * Skipped は、go が見つからないため確かめていない(決定事項 G。直しても通らないので、モデルには渡さずに止める)
+     */
+    "skipped"?: boolean;
+
+    /**
+     * Stopped は、落ちたまま止めた(直しの上限。決定事項 K。画面のカードの1行目に出す)
+     */
+    "stopped"?: boolean;
+}
+
+/**
  * CompactInfo は compact したことの知らせ(chat イベントの compact)。ログと画面に使う。
  */
 export interface CompactInfo {
@@ -929,6 +974,13 @@ export interface StoredMessage {
      * モデルに渡すときに、テキストのファイルは発言の文の前に展開する(files.go の withFiles)
      */
     "files"?: File[] | null;
+
+    /**
+     * Check は、返事のあとにアプリが go build・go test を動かした確認の記録(0078。check.go)。確認の発言だけに付く(role は user)。
+     * Content はモデルに渡す文(落ちたとき)か、コマンドの出力(通ったとき)。画面は吹き出しではなく確認のカードで出す。
+     * 通った・確かめていない確認はモデルに渡さない(forModel)
+     */
+    "check"?: Check | null;
     "created_at": string;
 }
 

@@ -17,7 +17,7 @@ import (
 // messages は会話 conv の発言。持ち主は呼ぶ側(Conversation)が確かめてある。
 func (s *SQLite) messages(ctx context.Context, conv uuid.UUID) ([]aibow.StoredMessage, error) {
 	// UUIDv7 は先頭が作成時刻なので、ID の文字列順 = 作った順になる。順番用の列はいらない
-	rows, err := s.db.QueryContext(ctx, `SELECT id, role, content, thinking, model, stats, tool_calls, tool_result, excluded, elided, created_at
+	rows, err := s.db.QueryContext(ctx, `SELECT id, role, content, thinking, model, stats, tool_calls, tool_result, check_result, excluded, elided, created_at
 		FROM messages WHERE conversation_id = ? ORDER BY id`, conv.String())
 	if err != nil {
 		return nil, err
@@ -27,8 +27,8 @@ func (s *SQLite) messages(ctx context.Context, conv uuid.UUID) ([]aibow.StoredMe
 	for rows.Next() {
 		m := aibow.StoredMessage{ConversationID: conv}
 		var id, created string
-		var stats, calls, result sql.NullString // NULL が入りうる列は Null〜 で受ける
-		if err := rows.Scan(&id, &m.Role, &m.Content, &m.Thinking, &m.Model, &stats, &calls, &result, &m.Excluded, &m.Elided, &created); err != nil {
+		var stats, calls, result, check sql.NullString // NULL が入りうる列は Null〜 で受ける
+		if err := rows.Scan(&id, &m.Role, &m.Content, &m.Thinking, &m.Model, &stats, &calls, &result, &check, &m.Excluded, &m.Elided, &created); err != nil {
 			return nil, err
 		}
 		if m.ID, err = parseID(id); err != nil {
@@ -52,6 +52,12 @@ func (s *SQLite) messages(ctx context.Context, conv uuid.UUID) ([]aibow.StoredMe
 			m.ToolResult = &aibow.ToolResult{}
 			if err := json.Unmarshal([]byte(result.String), m.ToolResult); err != nil {
 				return nil, fmt.Errorf("発言 %s のツールの結果が読めません: %w", id, err)
+			}
+		}
+		if check.Valid {
+			m.Check = &aibow.Check{}
+			if err := json.Unmarshal([]byte(check.String), m.Check); err != nil {
+				return nil, fmt.Errorf("発言 %s の確認の結果が読めません: %w", id, err)
 			}
 		}
 		out = append(out, m)
@@ -112,6 +118,10 @@ func (s *SQLite) AddMessage(ctx context.Context, m aibow.StoredMessage) error {
 	if err != nil {
 		return err
 	}
+	check, err := nullJSON(m.Check, m.Check == nil)
+	if err != nil {
+		return err
+	}
 	// 発言と読み込んだファイル(0030)は、1つのトランザクションで足す(ファイルだけが欠けた発言を残さない)
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -119,9 +129,9 @@ func (s *SQLite) AddMessage(ctx context.Context, m aibow.StoredMessage) error {
 	}
 	defer tx.Rollback()
 	// 会話がその人のものなときだけ足す(INSERT … SELECT … WHERE で、確かめるのと足すのを1つの文にする)
-	res, err := tx.ExecContext(ctx, `INSERT INTO messages (id, conversation_id, role, content, thinking, model, stats, tool_calls, tool_result, excluded, elided, created_at)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE `+ownConversation,
-		m.ID.String(), m.ConversationID.String(), m.Role, m.Content, m.Thinking, m.Model, stats, calls, result, m.Excluded, m.Elided, formatTime(m.CreatedAt),
+	res, err := tx.ExecContext(ctx, `INSERT INTO messages (id, conversation_id, role, content, thinking, model, stats, tool_calls, tool_result, check_result, excluded, elided, created_at)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE `+ownConversation,
+		m.ID.String(), m.ConversationID.String(), m.Role, m.Content, m.Thinking, m.Model, stats, calls, result, check, m.Excluded, m.Elided, formatTime(m.CreatedAt),
 		m.ConversationID.String(), owner)
 	if err := notFoundIfNone(res, err, aibow.ErrNotFound); err != nil {
 		return err

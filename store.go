@@ -376,7 +376,11 @@ type StoredMessage struct {
 	Elided bool `json:"elided,omitempty"`
 	// Files は、発言に付けて読み込んだファイル(user のみ。0030)。保存は発言とは別の表。
 	// モデルに渡すときに、テキストのファイルは発言の文の前に展開する(files.go の withFiles)
-	Files     []File    `json:"files,omitempty"`
+	Files []File `json:"files,omitempty"`
+	// Check は、返事のあとにアプリが go build・go test を動かした確認の記録(0078。check.go)。確認の発言だけに付く(role は user)。
+	// Content はモデルに渡す文(落ちたとき)か、コマンドの出力(通ったとき)。画面は吹き出しではなく確認のカードで出す。
+	// 通った・確かめていない確認はモデルに渡さない(forModel)
+	Check     *Check    `json:"check,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 }
 

@@ -26,12 +26,13 @@
 | `tool/write.go` | 書き換えるツール `write_file`(丸ごと書く)/ `edit_file`(1か所だけ置き換える)。どちらも実行前に確認する |
 | `tool/editmatch.go` | `edit_file` の `old_string` が字下げだけ違うときに、ファイルの字下げに合わせて見つける(`looseMatch`) |
 | `tool/git.go` | 読むだけの Git のツール `git_status` / `git_diff`(0041 の段2。リポジトリで git があるときだけ出す `GitIn`)。確認しない |
-| `tool/command.go` | コマンドのツール `run_command`(時間の上限 120 秒・出力の切り方・結果の書き方)。実行前に確認する |
+| `tool/command.go` | コマンドのツール `run_command`(時間の上限 120 秒・出力の切り方・結果の書き方)。実行前に確認する。同じ中身でアプリが決めたコマンドを動かす `Shell`(終了コードを返す。0078) |
 | `tool/output.go` | ツールの実行中の出力の書き先を ctx で運ぶ(`WithOutput` / `OutputOf`)と、`run_command` の出力をまとめて渡す係(`liveOutput`。0077) |
 | `tool/shell_windows.go` / `tool/shell_unix.go` | どのシェルで動かすか(cmd.exe / `/bin/sh`) |
 | `internal/proc/` | 子プロセスまでまとめて止める仕組み(Windows はジョブオブジェクト、それ以外はプロセスグループ)。`run_command` と MCP のサーバーで使う(0006 で `tool` から移した) |
 | `tool/confirm.go` | 実行前に確認が要るツールの印(`Confirmable`)と、確認の画面に出す内容(`Preview`: パス・上書きか・差分)。差分は `github.com/pkg/diff` |
-| `agent.go` | エージェントループ(`runTurn`)とツールの実行(10 秒の上限・20 回の上限・停止・会話の上限に入らない結果・実行前の確認の待ち) |
+| `agent.go` | エージェントループ(1周の `runRound` と、その外側で確認を回す `runTurn`)とツールの実行(10 秒の上限・20 回の上限・停止・会話の上限に入らない結果・実行前の確認の待ち) |
+| `check.go` | 返事のあとに go build・go test で確かめ、落ちたら直させる(0078。`runCheck`・`Check`)。下の「返事のあとに go build・go test で確かめる」 |
 | `tools.go` | 会話で使えるツールを並べる(`toolsFor`)・扱いの決め方(`toolPolicy`・`policyOf`)・設定の画面に出す状態(`ToolStates`)・組み込みのツールと MCP のツールの受け取り(`LocalTools`・`RemoteTools`) |
 | `callpolicy.go` | 呼び出しの中身で確認を決める段(`callPolicyOf`。0076)。worktree の中への書き込み・コマンドの頭の許可(会話の `command_rules`・この返事の間・aibow-cli・worktree の既定)。下の「呼び出しの中身で確認を決める」 |
 | `tool/cmdrule.go` | コマンドを区切って頭を取り出す(`SplitCommand`・`CommandHead`)・許可の文字列(`go test *`)との照合(`RuleMatches`)。cmd.exe と sh で読み方が分かれるものは「いつも聞く」に倒す(0076) |
@@ -524,6 +525,41 @@ Each command starts in the main folder "aibow" unless you pass folder; a cd does
 - 作るのは画面のアプリだけ(aibow-server のサーバーのワークスペースでは作らない。`noWorkDir` のときは何もしない)。画面から呼ぶメソッド(`ui/worktree.go`)もブラウザには出さない
 - テスト:`git/worktree_test.go`(一時リポジトリを `git init` で作る。当たらないとき・autocrlf・同じファイルの別の変更・git が無いとき)、`worktree_test.go`(会話から:作る時・確認の既定・取り込む・捨てる・会話を消す)。git が無ければ飛ばす
 
+#### 返事のあとに go build・go test で確かめる(0078)
+
+worktree の会話でファイルを書き換えたら、モデルが答えたあとに**アプリが決まったコマンドを動かし、落ちたら結果をモデルに渡して同じ送信の中で直させる**(`check.go`。仕様は [features/0078-fix-on-check-failure.md](features/0078-fix-on-check-failure.md))。
+0041 の作業の決まり(「最後に確かめる」)はモデルに頼むだけだったが、確かめるかどうかをモデルに任せず、アプリが確かめて結果を突きつける。
+エージェントのループの外側にもう1つループを置く形(Claude Code の hooks の `Stop` のフックや、CI が落ちたら直す、と同じ考え方):
+
+```
+runTurn ─┬─ runRound(1周目:生成 → ツール → … → ツールを呼ばずに答える)
+         ├─ 書き換えた? worktree に go.mod がある? → go build ./... && go test ./... を動かす(runCheck)
+         │     通った・go が無い → 終わり / 落ちた → 「確認」の発言(user)を足して ↓
+         ├─ runRound(直しの周。ツールの 20 回はここで数え直す)
+         └─ … 確認は 1 回の送信で 3 回まで(直しは 2 回まで)。3 回目も落ちたら、落ちたまま止める
+```
+
+- **回す条件**:この PC で worktree を作った会話(`worktreeOf`)で、worktree の直下に `go.mod` があり(Go 以外は回さない)、その周で `write_file`・`edit_file` がエラーでなく実行されて、書き込む先がメインのフォルダ(= worktree)だったとき(`wroteWorktree`)。
+  `run_command` で変えたもの(`sed`・`gofmt -w` など)・MCP のサーバーのツールは数えない。拒否された・聞かずに断った呼び出しも数えない
+- **回さないとき**:止められた・エラーで止まった(20 回の上限・同じエラーの繰り返し・書式の崩れ・会話の上限)・ツールを見せずに答えさせた回(0028・0040)で終わったとき(`roundEnd.forced`)。
+  直しの周で何も書き換えなかったら、同じ結果になるだけなので確かめずに止める(お知らせをトーストに出す。前の確認のカードが残る)。aibow-cli(`cs.fixed`)では回さない。aibow-server のブラウザの会話は worktree を作らないので回らない
+- **動かし方**:`tool.Shell`(`run_command` と同じシェル・120 秒の上限・先頭 3,000 + 末尾 5,000 バイトの切り方。終了コードを返す)。テストでは `checkShell`・`lookGo` を差し替えて本物の `go` を呼ばない。
+  モデルのツール呼び出しではないので、20 回に数えず、確認の扱い(`callPolicyOf`)も通さない。実行中の出力は `run_command` と同じ `tool_output` で流す(0077)
+- **結果**:終了コード 0 なら通った。それ以外・時間切れ・起動できない(終了コード -1)は落ちた。`go` が PATH に無ければ確かめずに止める(直しても通らないので、モデルには渡さない)
+- **履歴の形**:確認は `StoredMessage.Check`(コマンド・通ったか・終了コード・秒数・何回目・時間切れ・確かめていない・落ちたまま止めた)を持つ **role user** の発言にする。
+  アプリがモデルの代わりに `run_command` を呼んだことにはしない(モデルが書いていない呼び出しを履歴に作らない。小さいモデルは user の頼みのほうが素直に聞く)。落ちたときの `Content` はモデルに渡す文:
+
+  ```
+  The check `go build ./... && go test ./...` failed (exit code 1). Fix the code so that the check passes. Do not edit tests to make them pass.
+
+  <コマンドの出力>
+  ```
+
+  通った・確かめていない確認は保存して画面に残すが、モデルには渡さない(`forModel` で外す)。落ちたまま止めた確認は、次の送信でモデルに渡る(「続けて」と送れば読んで続けられる)
+- **compact**:確認の発言は普通の user の発言として扱う(組の区切り・要約の対象)。作り直す・送り直すは、確認の発言を区切りに数えず、ユーザーが送った発言から後ろをまるごと(`lastUserIndex`)
+- **ログ**(Info):確認を始めた・通った / 落ちた(終了コード・秒数・何回目)・直しの上限で止めた・直しの周で書き換えなかったので止めた。出力はログに出さない
+- テスト:`check_test.go`(直して通る・2回直して止める・回らないとき・直しの周で書き換えない・go が無い・時間切れ・停止と上限・周ごとの 20 回・作り直す)。git が無ければ飛ばす
+
 ## 保存
 
 - 1回の送信で `user → assistant(tool_calls)→ tool … → assistant` と1件ずつ保存する(マイグレーション版 3 で `messages` に `tool_calls` / `tool_result` を足した)
@@ -534,7 +570,7 @@ Each command starts in the main folder "aibow" unless you pass folder; a cd does
 ## 画面とログ
 
 - 1回の送信の返事は吹き出し1つ。中に「思考 → 答え → カード → 思考 → 答え …」と並べ、最後の答えより前は「思考の過程(N秒)・ツール N回」の枠にまとめて畳む([ui.md](ui.md))
-- `chat` イベント: `reply`(返事を1件保存した)・`tool_start`・`tool_result`(結果を保存した)。`done` の `reply` は最後の返事
+- `chat` イベント: `reply`(返事を1件保存した)・`tool_start`・`tool_result`(結果を保存した)・`check_start`(返事のあとの確認を始めた。`text` はコマンド)・`check_result`(確認の発言を保存した。0078)。`done` の `reply` は最後の返事
 - ログには、生成の回ごとの統計(再利用の数・ツール呼び出しの件数)と、ツールの実行(名前・引数・結果の長さ・秒数・エラー)を出す。崩れた呼び出しはモデルが書いたままも出す
 
 ## 関連

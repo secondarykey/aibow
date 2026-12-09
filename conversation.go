@@ -249,11 +249,17 @@ func ids(ms []StoredMessage) []uuid.UUID {
 // 送信・メーター・今すぐ要約で、履歴を読んだところで通す。外したあとの並びで組(ユーザーの発言から次の発言の前まで)を数え直すので、
 // 「質問 → 壊れた図 → 直して → 直った図」から真ん中の2つを外すと、「質問」の組に「直った図」が続く。
 // 外すのは途中なので、そこから後ろは KV キャッシュが再利用できない(プロンプトの途中が変わるため)。
+// 返事のあとの確認(0078)のうち、通ったもの・確かめていないものも外す(モデルは知らなくてよく、プロンプトを増やさないため。決定事項 J)。
+// 落ちた確認は渡す(落ちたまま止めたものも、次の送信でモデルが読んで続けられるように。決定事項 K)
 func forModel(history []StoredMessage) []StoredMessage {
-	if !slices.ContainsFunc(history, func(m StoredMessage) bool { return m.Excluded }) {
+	if !slices.ContainsFunc(history, notForModel) {
 		return history
 	}
-	return slices.DeleteFunc(slices.Clone(history), func(m StoredMessage) bool { return m.Excluded })
+	return slices.DeleteFunc(slices.Clone(history), notForModel)
+}
+
+func notForModel(m StoredMessage) bool {
+	return m.Excluded || (m.Check != nil && !m.Check.Failed())
 }
 
 // SetExcluded は、吹き出し1つ分の発言を「モデルに渡さない」にする / 戻す(0011)。msg は吹き出しの中の発言のどれか。
@@ -703,9 +709,10 @@ func dropLastTurn(history []StoredMessage) ([]StoredMessage, []StoredMessage, er
 }
 
 // lastUserIndex は最後のユーザーの発言の位置。無ければ -1(compact.go の lastUser は無ければ 0)。
+// アプリが足した確認の発言(0078)は飛ばす。作り直す・送り直すは、直しの回と確認も含めた送信まるごと(2026-12-09、ユーザーと決めた。決定事項 R)
 func lastUserIndex(history []StoredMessage) int {
 	for i := len(history) - 1; i >= 0; i-- {
-		if history[i].Role == "user" {
+		if history[i].Role == "user" && history[i].Check == nil {
 			return i
 		}
 	}

@@ -73,9 +73,69 @@ const errorPrefix = "エラー: "
 
 // runTurn は、保存済みのユーザーの発言(history の最後)への返事を、ツールを呼ばなくなるまで生成する。
 // 保存した最後の返事を返す(何も生成しなかったら nil)。途中で止めたときは、その理由をエラーで返す。
+//
+// worktree の会話でファイルを書き換えたら、答えたあとにアプリが go build・go test を動かし、落ちたら結果を渡して
+// もう一周させる(0078。check.go)。直しは maxChecks - 1 回まで。ツールの 20 回の上限は、直しの回ごとに数え直す(決定事項 4)
 func (cs *Conversations) runTurn(ctx context.Context, conv Conversation, history []StoredMessage, emit func(ChatEvent)) (*StoredMessage, error) {
 	var last *StoredMessage
-	calls := 0  // この送信でツールを実行した回数
+	for round := 1; ; round++ {
+		end, err := cs.runRound(ctx, conv, history, round > 1, emit)
+		history = end.history
+		if end.last != nil {
+			last = end.last
+		}
+		// 止められた・エラーで止まったときは、確かめない(決定事項 B)
+		if err != nil || !end.answered {
+			return last, err
+		}
+		if end.forced {
+			break // ツールを見せずに答えさせた回で終わったときも確かめない(決定事項 B)
+		}
+		dir := ""
+		if end.wrote {
+			dir = cs.checkDir(conv.Settings)
+		}
+		if dir == "" {
+			if round > 1 {
+				// 直しの回で何も書き換えなかった。確かめても同じ結果になるだけなので止める(決定事項 C。前の回の確認のカードが残る)
+				log.Infof("会話 %s: 直しの回でファイルが書き換えられなかったので、確認をやめました", conv.ID)
+				emit(ChatEvent{ConversationID: conv.ID, Type: "notice",
+					Text: "直しの返事でファイルが書き換えられなかったので、go build・go test は前の確認で落ちたまま止めました"})
+			}
+			break
+		}
+		m, err := cs.runCheck(ctx, conv, dir, round, emit)
+		if err != nil || m == nil {
+			return last, err // m == nil: 確認の途中で止められた
+		}
+		if !m.Check.Failed() || m.Check.Stopped {
+			break // 通った・確かめていない・落ちたまま止めた(決定事項 G・K)
+		}
+		history = append(history, *m) // 落ちた結果を渡して、直させる
+	}
+
+	// 返事が増えたあとのメーター。次の送信では、この返事もモデルに渡る(止められたあとも出すので、止める合図は外して読む)
+	if u, err := cs.usage(context.WithoutCancel(ctx), conv, forModel(history)); err == nil {
+		cs.emitUsage(emit, conv.ID, u)
+	}
+	return last, nil
+}
+
+// roundEnd は、エージェントのループ1周(runRound)の終わり方。
+type roundEnd struct {
+	last     *StoredMessage  // 保存した最後の返事(何も生成しなかったら nil)
+	history  []StoredMessage // 返事とツールの結果を足した履歴
+	answered bool            // ツールを呼ばずに答えて終わった(止められた・エラーで止まったときは false)
+	forced   bool            // 答えたのは、ツールを見せずに答えさせた回だった(0028・0040 の上限。0078 の決定事項 B)
+	wrote    bool            // この周で worktree のファイルを書き換えた(0078 の決定事項 A)
+}
+
+// runRound は、エージェントのループを1周回す(ツールを呼ばずに答えるまで)。fix なら、確認が落ちたあとの直しの回(0078)。
+// ツールの回数・同じ呼び出しの数え方・ツールを見せずに答えさせる理由は、周ごとに数え直す
+func (cs *Conversations) runRound(ctx context.Context, conv Conversation, history []StoredMessage, fix bool, emit func(ChatEvent)) (end roundEnd, err error) {
+	var last *StoredMessage
+	defer func() { end.last, end.history = last, history }()
+	calls := 0  // この周でツールを実行した回数
 	broken := 0 // 呼び出しが全部読み取れなかった回が、いくつ続いているか
 	var failed repeatedFailure
 	var repeated repeatedCall
@@ -84,24 +144,29 @@ func (cs *Conversations) runTurn(ctx context.Context, conv Conversation, history
 	finish := keepGoing
 	for round := 1; ; round++ {
 		// 1. モデルに渡す内容を決める。2回目からは、ツールの結果を足しても収まるかを先に確かめる。
-		// その前に、今の組が水位を超えていれば古い一歩を縮める(0040。elide.go)
-		if round > 1 {
+		// その前に、今の組が水位を超えていれば古い一歩を縮める(0040。elide.go)。
+		// 直しの周の1回目も同じ(落ちた確認の発言を足したので。0078)
+		if round > 1 || fix {
 			var err error
 			if history, err = cs.elideOld(ctx, conv, history, nil, emit); err != nil {
-				return last, err
+				return end, err
 			}
 			if err := cs.checkFits(conv.Settings, history); err != nil {
-				return last, fmt.Errorf("ツールの結果を足すと会話の上限を超えるため、ここで止めました。%w", err)
+				what := "ツールの結果"
+				if round == 1 {
+					what = "go build・go test の結果"
+				}
+				return end, fmt.Errorf("%sを足すと会話の上限を超えるため、ここで止めました。%w", what, err)
 			}
 		}
 		p, err := cs.prepare(ctx, conv, history, emit)
 		if err != nil {
 			if ctx.Err() != nil { // 止められた(アプリの終了など)ときは、エラーを出さずに終わる
-				return last, nil
+				return end, nil
 			}
-			return last, err
+			return end, err
 		}
-		if round == 1 {
+		if round == 1 && !fix {
 			cs.logSystemParts(conv) // 送信ごとに1回(モデルが読み込めているのが分かってから数える)
 		}
 		cs.emitUsage(emit, conv.ID, p.usage(history, cs.limitsOf(conv.Settings).history))
@@ -115,10 +180,10 @@ func (cs *Conversations) runTurn(ctx context.Context, conv Conversation, history
 		}
 		r, err := cs.generate(ctx, conv, messages, emit)
 		if err != nil || r == nil {
-			return last, err // r == nil: 何も生成されなかった(すぐに停止した、など)
+			return end, err // r == nil: 何も生成されなかった(すぐに停止した、など)
 		}
 		if err := cs.save(ctx, *r, ""); err != nil {
-			return last, err
+			return end, err
 		}
 		last = r
 		history = append(history, *r)
@@ -130,7 +195,7 @@ func (cs *Conversations) runTurn(ctx context.Context, conv Conversation, history
 		}
 		if finish != keepGoing {
 			// ツールを見せずに頼んだのに呼んだ(書式をまねした、など)。実行しても、また同じことになるだけなので止める
-			return last, finish.refused(repeated.call)
+			return end, finish.refused(repeated.call)
 		}
 
 		// 4. 順に実行して、結果を保存する。上限を超えた分・止められた後の分は、実行せずにその旨を結果にする
@@ -150,14 +215,17 @@ func (cs *Conversations) runTurn(ctx context.Context, conv Conversation, history
 				}
 				emit(ChatEvent{ConversationID: conv.ID, Type: "tool_start", ToolCall: &c})
 				res = cs.runTool(ctx, conv, c, emit)
+				if cs.wroteWorktree(conv.Settings, c, res) {
+					end.wrote = true // 答えたあとに go build・go test で確かめる(0078)
+				}
 				var full bool
 				var err error
 				// 結果を足すと水位を超えるなら、先に古い一歩を縮める(0040)→ それでも入らなければ切る(fitResult)→ それでも駄目なら渡さない(noRoomLeft)
 				if history, err = cs.elideOld(ctx, conv, history, []StoredMessage{res}, emit); err != nil {
-					return last, err
+					return end, err
 				}
 				if res, full, err = cs.fitResult(conv.Settings, history, res); err != nil {
-					return last, err
+					return end, err
 				}
 				if full {
 					finish = noRoomLeft
@@ -168,7 +236,7 @@ func (cs *Conversations) runTurn(ctx context.Context, conv Conversation, history
 				repeated.note(c)
 			}
 			if err := cs.save(ctx, res, ""); err != nil {
-				return last, err
+				return end, err
 			}
 			history = append(history, res)
 			emit(ChatEvent{ConversationID: conv.ID, Type: "tool_result", Message: &res})
@@ -176,14 +244,14 @@ func (cs *Conversations) runTurn(ctx context.Context, conv Conversation, history
 
 		// 5. 止められた・上限に達した・崩れた呼び出しが続いたら、もう生成しない。そうでなければ結果を渡して続きを書かせる
 		if ctx.Err() != nil {
-			return last, nil
+			return end, nil
 		}
 		if overLimit {
-			return last, fmt.Errorf("1回の送信で実行できるツール(%d 回)を超えたため、止めました。続けるときは、もう一度送信してください", maxToolCalls)
+			return end, fmt.Errorf("1回の送信で実行できるツール(%d 回)を超えたため、止めました。続けるときは、もう一度送信してください", maxToolCalls)
 		}
 		if err := failed.stop(); err != nil {
 			log.Warn(err.Error())
-			return last, err
+			return end, err
 		}
 		if finish == keepGoing && repeated.twice {
 			finish = repeatedCalls // 同じ回に残りも無くなったら、そちらを使う(もう読めない、のほうが答えに要ることなので。0028 の決定事項 9)
@@ -201,16 +269,12 @@ func (cs *Conversations) runTurn(ctx context.Context, conv Conversation, history
 		if broken >= maxBrokenRounds {
 			log.Warnf("ツールの呼び出しを %d 回続けて読み取れなかったので止めました", broken)
 			// 画面ではこのエラーの横に「作り直す」が出る(0048 の D8)。作り直すは崩れた返事を消してから作るので、崩れた返事はもうモデルに渡らない
-			return last, fmt.Errorf("ツールの呼び出しを %d 回続けて読み取れなかったので、止めました。"+
+			return end, fmt.Errorf("ツールの呼び出しを %d 回続けて読み取れなかったので、止めました。"+
 				"横の「再生成」を押すか、頼み方を変えて再送信してください。何度も続くときは、大きいモデル(9B など)に切り替えてください", broken)
 		}
 	}
-
-	// 返事が増えたあとのメーター。次の送信では、この返事もモデルに渡る(止められたあとも出すので、止める合図は外して読む)
-	if u, err := cs.usage(context.WithoutCancel(ctx), conv, history); err == nil {
-		cs.emitUsage(emit, conv.ID, u)
-	}
-	return last, nil
+	end.answered, end.forced = true, finish != keepGoing
+	return end, nil
 }
 
 // runTool はツールを1つ実行して、結果の発言(role tool)を作る。失敗もエラーの結果として返す。
