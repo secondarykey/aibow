@@ -6,12 +6,6 @@ TODO.md の行のうち、仕様(`_docs/features/`)の無いものの中身。TO
 - 済んだことはここに残さない(経過として残したいことは、その仕様のファイルに書く)
 - 課題がいくつも並ぶ大きなもの・いくつもの節にまたがるものは、`backlog-<名前>.md` に分け、ここには短い節とリンクだけを置く(今は [backlog-coding-agent.md](backlog-coding-agent.md)・[backlog-user-restrictions.md](backlog-user-restrictions.md))
 
-## コマンドの出力を途中から見せる
-
-2026-11-21、0049 で「今回は入れないこと」にした。`go test` のような時間のかかるコマンドは、今は終わってからまとめて結果になる(`tool/command.go`。上限 120 秒)。
-0049 で、答えたらすぐ「実行中… N秒」にして動いていることは分かるようにした。出力そのものを流すには、`run_command` が出力を少しずつ返す形と、
-画面へ途中の出力を知らせるイベント(`ChatEvent` の新しい type)が要り、Go の変更が大きい。MCP のツール(`aibow-mcp`)では、途中の様子を送る仕組み(進み具合の通知)を使うかも決める。
-
 ## コーディングエージェントとして洗練する
 
 課題がいくつも並ぶので、[backlog-coding-agent.md](backlog-coding-agent.md) に分けた(2026-11-24)。
