@@ -12,7 +12,8 @@ aibow に残っている課題の一覧(入口)。ルールと全体の構成は
 
 | | 課題 | 資料 |
 |---|---|---|
-| ⬜ | コーディングエージェントとして洗練するの残り(テストで落ちたら直すループ(0078)・worktree の続き・元のブランチを選ぶ・コマンドが無いとき) | [検討メモ](_docs/backlog-coding-agent.md) |
+| ⬜ | テストで落ちたら直すループ(worktree の会話で返事のあとにアプリが go build・go test を動かし、落ちたら直させる。直しは2回まで) | [0078-fix-on-check-failure.md](_docs/features/0078-fix-on-check-failure.md) |
+| ⬜ | コーディングエージェントとして洗練するの残り(worktree の続き・元のブランチを選ぶ・コマンドが無いとき) | [検討メモ](_docs/backlog-coding-agent.md) |
 | 🔧 | コマンドの出力を途中から見せる(go test などの実行中に、出力を MCP の進み具合の通知で運んでカードに流す。aibow-cli も。間隔の調整と画面での確認待ち) | [0077-stream-command-output.md](_docs/features/0077-stream-command-output.md) |
 | ⬜ | 裏で要約する(返事を書き終えたあと、次に備えて2つ目の作業領域で要約しておく) | [検討メモ](_docs/backlog.md#裏で要約する) |
 | ⬜ | KV キャッシュの使い回しを良くする | [検討メモ](_docs/backlog.md#kv-キャッシュの使い回しを良くする) |
