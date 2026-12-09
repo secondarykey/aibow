@@ -1,6 +1,6 @@
 # 0072: 会話の中身(発言の本文)で探す
 
-- 状態: ✅ 完了(2026-11-30。ユーザーが画面で確かめた。古い aibow-server の知らせの画面は TODO.md の「確かめていないこと」に置いた)
+- 状態: ✅ 完了(2026-11-30。ユーザーが画面で確かめた。古い aibow-server の知らせの画面も 2026-12-03 に確かめた)
 - ロードマップ: ロードマップの外(TODO.md の「会話とエージェント」の「会話の検索」)
 - 決めた日: 2026-11-30(Chat でユーザーと決めた。Chat が `store/migrate.go`・`store/AGENTS.md`・`store.go`・`store/remote/client.go`・`_docs/conversations.md`・
   `_cmd/aibow/frontend/src/components/ConversationList.tsx`・`conversationGroups.ts`・`ChatView.tsx`・`pinnedQuestion.ts` を読んで、今の作りを確かめた)
@@ -104,6 +104,7 @@
 - ブラウザ(試しの aibow-server と一時フォルダの server.db)で:「猫」で本文に当たった会話と抜き出しが出る・ツールの結果には当たらない・「思考も探す」で思考だけの当たりが出る・
   抜き出しを押すと別の会話からも同じ会話からも当たった行までスクロールし、吹き出しが強調され語に印が付く・ツールを呼んだ回の思考は「答えまでの過程」と思考を開いて飛ぶ
 - ユーザーが画面で確かめた(2026-11-30。「十分速い」)。古い aibow-server の知らせの画面はテストだけ(TODO.md の「確かめていないこと」)
+- ユーザーが、新しいアプリを古い aibow-server につないだときの知らせも画面で確かめた(2026-12-03。完了の条件 3)
 
 ## 完了の条件
 
