@@ -11,8 +11,10 @@
 // 既定と違うツールと、既定で使わないツールには、どこで決まったか(この会話 / 既定)を添える。
 //
 // グループは、使っていてもいなくても畳んで出し、▶ で開ける(プロファイルの「ツール」と同じ)。
+// 確認のカードで「この会話の間」と答えたコマンドの頭(command_rules。0076)は、グループの下に「この会話で許したコマンド」
+// 「この会話で使わないコマンド」として並べ、✕ で消せる(保存すると、また確認する)。足すのは確認のカードだけ(Go も画面からは足させない)。
 import { useEffect, useState } from "react";
-import { LuChevronDown, LuChevronRight } from "react-icons/lu";
+import { LuChevronDown, LuChevronRight, LuX } from "react-icons/lu";
 import { ChatService, isBrowser } from "../backend";
 import { ToolPolicy } from "../../bindings/github.com/secondarykey/aibow/config";
 import type { ConversationSettings, Profile, ToolGroupState, ToolState } from "../../bindings/github.com/secondarykey/aibow";
@@ -71,6 +73,13 @@ export function ConversationTools({ id, settings, workDir, servers, profile, onC
     onChange({ tool_policies: next });
   };
 
+  // コマンドの頭の許可を消す(この会話で許した / 使わない。0076)
+  const removeRule = (rule: string) => {
+    const next = { ...(settings.command_rules ?? {}) };
+    delete next[rule];
+    onChange({ command_rules: next });
+  };
+
   const selected = settings.mcp_servers ?? [];
   const toggleServer = (name: string, on: boolean) =>
     onChange({ mcp_servers: on ? [...selected, name] : selected.filter(n => n !== name) });
@@ -120,6 +129,34 @@ export function ConversationTools({ id, settings, workDir, servers, profile, onC
             onToggleTool={toggleTool}
             onToggleConfirm={toggleConfirm}
           />
+        );
+      })}
+      <CommandRules rules={settings.command_rules ?? {}} policy={ToolPolicy.ToolAllow} label="この会話で許したコマンド" onRemove={removeRule} />
+      <CommandRules rules={settings.command_rules ?? {}} policy={ToolPolicy.ToolOff} label="この会話で使わないコマンド" onRemove={removeRule} />
+    </div>
+  );
+}
+
+// CommandRules は、コマンドの頭の許可のうち、扱いが policy のものの並び(無ければ出さない)。許可の文字列 `go test *` は頭だけを出す
+function CommandRules({ rules, policy, label, onRemove }: {
+  rules: { [rule: string]: ToolPolicy | undefined };
+  policy: ToolPolicy;
+  label: string;
+  onRemove(rule: string): void;
+}) {
+  const list = Object.keys(rules).filter(r => rules[r] === policy).sort();
+  if (list.length === 0) return null;
+  const what = policy === ToolPolicy.ToolAllow ? "確認せずに実行します" : "確認せずに断ります";
+  return (
+    <div className="command-rules">
+      <span className="command-rules-label" title={`run_command で、これらで始まるコマンドは、この会話では${what}(確認のカードの「この会話の間」で決めたもの)`}>{label}</span>
+      {list.map(rule => {
+        const head = rule.replace(/ \*$/u, "");
+        return (
+          <span key={rule} className="command-rule">
+            <code>{head}</code>
+            <button type="button" title={`${head} を外す(保存すると、この会話でまた確認します)`} onClick={() => onRemove(rule)}><LuX /></button>
+          </span>
         );
       })}
     </div>

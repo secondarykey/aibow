@@ -111,13 +111,10 @@ func (cs *Conversations) policyOf(set ConversationSettings, group, name string, 
 	return cs.defaultPolicy(set, group, name, confirmable), PolicyFromDefault
 }
 
-// defaultPolicy は、会話の設定 set での決まりの既定。worktree で作業する会話では、ファイルを書き換えるツールを確認しない
-// (書き換えは worktree に入り、本体に入れる前に差分の画面でまとめて見られるため。0039)。
-// run_command は確認する(コマンドは worktree の外にも書けるため)。会話・PC で「確認する」にしていれば、そちらが先に効く(policyOf)。
+// defaultPolicy は、会話の設定 set での決まりの既定。
+// 0039 では worktree で作業する会話でファイルを書き換えるツールを「確認しない」にしていたが、0076 で、呼び出しごとに書き込む先で決める段
+// (callPolicyOf。worktree の中なら確認しない・本体なら確認する)に移した。ツールの名前で決めるここは、worktree でも「確認する」のまま。
 func (cs *Conversations) defaultPolicy(set ConversationSettings, group, name string, confirmable bool) config.ToolPolicy {
-	if group == "" && worktreeWrites[name] && cs.worktreeMode(set) {
-		return config.ToolAllow
-	}
 	return defaultPolicy(group, confirmable)
 }
 

@@ -41,9 +41,6 @@ const worktreeDir = ".aibow"
 // worktreeExclude は、本体の .git/info/exclude に足す行(リポジトリの直下の .aibow だけ)
 const worktreeExclude = "/" + worktreeDir + "/"
 
-// worktreeWrites は、worktree で作業する会話で「確認しない」を既定にするツール(書き換えは worktree に入るため)。
-var worktreeWrites = map[string]bool{"write_file": true, "edit_file": true}
-
 // worktreeTriggers は、実行する前に worktree を作るツール(メインのフォルダを書き換えうるもの)。
 // run_command も入れる(コマンドはファイルを書き換えうる。worktree を作る前に本体で動かすと、本体が変わってしまうため)。
 var worktreeTriggers = map[string]bool{"write_file": true, "edit_file": true, "run_command": true}

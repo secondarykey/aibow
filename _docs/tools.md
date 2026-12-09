@@ -32,8 +32,10 @@
 | `tool/confirm.go` | 実行前に確認が要るツールの印(`Confirmable`)と、確認の画面に出す内容(`Preview`: パス・上書きか・差分)。差分は `github.com/pkg/diff` |
 | `agent.go` | エージェントループ(`runTurn`)とツールの実行(10 秒の上限・20 回の上限・停止・会話の上限に入らない結果・実行前の確認の待ち) |
 | `tools.go` | 会話で使えるツールを並べる(`toolsFor`)・扱いの決め方(`toolPolicy`・`policyOf`)・設定の画面に出す状態(`ToolStates`)・組み込みのツールと MCP のツールの受け取り(`LocalTools`・`RemoteTools`) |
+| `callpolicy.go` | 呼び出しの中身で確認を決める段(`callPolicyOf`。0076)。worktree の中への書き込み・コマンドの頭の許可(会話の `command_rules`・この返事の間・aibow-cli・worktree の既定)。下の「呼び出しの中身で確認を決める」 |
+| `tool/cmdrule.go` | コマンドを区切って頭を取り出す(`SplitCommand`・`CommandHead`)・許可の文字列(`go test *`)との照合(`RuleMatches`)。cmd.exe と sh で読み方が分かれるものは「いつも聞く」に倒す(0076) |
 | `workrules.go` | 作業の決まり(`# Working rules`。0041)。作業フォルダと書き換えるツールがある会話のシステムプロンプトに足す。下の「作業の決まり」 |
-| `worktree.go` | worktree で作業する会話(0039)。最初の書き換えの前に作る(`ensureWorktree`)・確認の既定・差分・取り込む・捨てる・会話を消したときの片付け。下の「worktree で作業する」 |
+| `worktree.go` | worktree で作業する会話(0039)。最初の書き換えの前に作る(`ensureWorktree`)・差分・取り込む・捨てる・会話を消したときの片付け。下の「worktree で作業する」 |
 | `git/git.go` / `git/worktree.go` / `git/read.go` | `git` パッケージ。アプリが行う Git の操作(`git` の exe を `os/exec` で呼ぶ)。worktree を作る・本体の状態・差分・`git apply` で当てる・取り込み済みか・消す。読むだけの `Status`・`WorkDiff`(`git_status`・`git_diff` が中で呼ぶ。索引を変えない。0041)。ルートの `aibow`・`tool` を import しない |
 | `format/qwen35_test.go` / `format/gemma4_test.go` / `format/llama3_test.go` / `format/granite_test.go` / `format/granite42_test.go` | 書式のテスト。プロンプトは公式テンプレートを jinja2 で通した期待値と1文字まで比べる(`testPromptMatchesTemplate`。書式によらない。ツールの結果の名前が無いときも比べる) |
 | `format/testdata/` | 書式のテストの会話(`cases.json`。書式をまたいで共通)と、期待値を作るスクリプト(`gen_expected.py`)。期待値は書式ごとのフォルダ(`qwen35/*.txt`・`gemma4/*.txt`・`llama3/*.txt`・`granite4/*.txt`・`granite42/*.txt`。Granite 4.0 は `granite40/*.txt`) |
@@ -448,6 +450,22 @@ Each command starts in the main folder "aibow" unless you pass folder; a cd does
     この返事の間(`Confirmation.ForReply`)は会話の設定に書かず、進行中の送信(`activeTurn.forReply`。`turns.go`)に覚える。送信が終われば(停止・エラーも)消える。
     その間、allow のツールは聞かずに実行し(MCP のサーバーからの確認 `askFor` も聞かずに受け入れる)、off のツールは実行せずに「ユーザーはこのツールを使わないよう求めています。このツールを使わずに答えてください」を結果にする(`replyOffText`。ツールの名前で見て、引数は見ない)。
     `ConfirmTool` が返ったら(Go が答えを受け取ったら)、画面は結果を待たずに確認を閉じて「実行中… N秒」にする(0049。結果の `tool_result` はそのあとに届く)。見た目は [ui.md](ui.md) の「ツールのカード」
+- **呼び出しの中身で確認を決める**(0076。`callpolicy.go` の `callPolicyOf`):ツールの名前で決めた扱い(`policyOf`)が「確認する」の呼び出しだけを、中身を見て「確認しない」に下げる(下げるのは ask → allow だけ。「使わない」はどこで決めたものでも使わない)。
+  呼ぶ前(`runFound`)も、aibow の中の MCP のサーバーからの確認(`askFor`)も同じ判定を通す。下げたときは理由を結果の `ToolResult.AllowedBy` に残す(画面のカードに出す。モデルには渡さない)
+  - `write_file`・`edit_file`:worktree の会話で、書き込む先(引数 `folder` を省いたか、メインのフォルダの名前)が worktree の中なら確認しない。本体(worktree でないフォルダ)へは確認する。
+    PC の既定(`tools.json`)の「確認する」も下げるが、会話の上書きで「確認する」を選んだものは下げない(その会話でわざわざ選んだものなので)
+  - `run_command`:コマンドを区切って頭(プログラムの名前 + 次の語が `-` で始まらなければその語。最大2語)を取り出し(`tool/cmdrule.go` の `SplitCommand`・`CommandHead`)、
+    区切ったすべての頭が「この返事の間」「この会話の間」に許したもの・aibow-cli の `Bash(go test *)`・worktree の会話の既定(`go build *`・`go vet *`・`go test *`)に当たれば確認しない。
+    1つでも頭ごとの「使わない」に当たれば、実行せずに「ユーザーは <頭> で始まるコマンドを使わないよう求めています…」を結果にする
+  - 区切るのは引用符の外の `&&`・`||`・`;`・`|`・`&`・改行。cmd.exe と sh で引用符・エスケープの決まりが違うので、どちらで読んでも同じに区切れると言えないもの
+    (`>`・`<`・`` ` ``・`$`・`%…%`・`!…!`・`^`・記号の前の `\`・かっこ・`'…'` の中の cmd.exe の記号・閉じていない引用符・区切りの前後が空)は、頭が許されていてもいつも聞く。
+    聞きすぎて困るのは手間だけだが、聞かなさすぎると許していないコマンドが動くため、迷うものは聞く側に倒す(例の表は `tool/cmdrule_test.go`)
+  - 許可は Claude Code と同じ形の文字列(`go test *`。`*` は頭だけも含む)で持つ。のちの「利用者への制限」のパターンでも同じ文字列を使えるように
+  - **worktree の会話で go build・go vet・go test を聞かない理由**:0041 でモデルに「最後に確かめる」と頼んでいるのがこの3つで、テストのコードは worktree に書かれたもの(取り込む前に差分で見られるもの)だから。
+    `go test` のテストのコードや `go build -o` は worktree の外にも書けるが、それを承知のうえで許している(2026-12-09、ユーザー)。`folder` で本体を選んだ呼び出し・worktree を作れない会話では聞く
+  - 確認のカードの「今後も同じ答えにする」は、`run_command` ではツールではなく、まだ許していない頭に効く(`ConfirmRequest.ByHead`・`Heads`。つないだコマンドの全体は覚えない)。
+    この会話の間は会話の設定の `command_rules`(許可の文字列 → allow / off。`SetCommandRules`)、この返事の間は `activeTurn.replyRules` に書く。答えには効いた頭を残す(`Confirmation.Heads`)。
+    `run_command` を全部許したいときは、今までどおり会話の設定の画面でツールを「確認しない」にする。会話の設定の画面からは、頭の許可を消すだけ(足せない)
 - **組み込みのツールは MCP 越し**(0007 の 5-4):アプリでは、組み込みのツールを aibow の中の自作の MCP サーバー越しに呼ぶ(`Conversations.SetLocalTools`。[mcp.md](mcp.md) の「aibow の中で動かす」)。
   書き換えるツールは `tool.SelfConfirming` で、呼ぶ前に確認せず、サーバーが送ってきた差分で1回だけ聞く。`SetLocalTools` をしなければ `tool` のツールを直接呼び、下の確認のしかたになる
 - **実行の途中で確かめるツール**(`tool.Interactive`。0007 の 5-3):MCP のサーバーのツールは中身が見えないので、サーバーが実行の途中で確認を求めてくる(MRTR。[mcp.md](mcp.md) の「サーバーからの確認」)。
@@ -485,8 +503,9 @@ Each command starts in the main folder "aibow" unless you pass folder; a cd does
   フォルダの名前(モデルが呼ぶ名前)は変えない。フォルダが1つの環境の説明の「"<名前>" refers to the working directory itself.」も本体のフォルダの名前のまま(`mainPath`)。
   作った回の環境の説明はパスが変わるので、KV キャッシュはそこから作り直しになる
 - **お知らせ**:作ったことと、本体のコミットしていない変更 n 件・Git に入っていないもの(`node_modules` など)は worktree に無いことを、そのツールの結果の `ToolResult.Notice` に入れる(画面のカードに出す。モデルに渡す結果の文には入れない)。あわせて `worktree` の chat イベントを送る(画面は入力欄の上を取り直す)
-- **確認の既定**:worktree で作業する会話では、`write_file`・`edit_file` の決まりの既定を「確認しない」にする(`Conversations.defaultPolicy`。書き換えは worktree に入り、取り込む前に差分で見られるため)。
-  会話・PC で「確認する」にしていればそちらが勝つ(`policyOf` の順のまま)。`run_command` は確認する(コマンドは worktree の外にも書けるため)。
+- **確認**:worktree で作業する会話では、書き込む先が worktree の中の `write_file`・`edit_file` は確認しない(書き換えは worktree に入り、取り込む前に差分で見られるため)。
+  本体へは確認する。0039 ではツールの名前で決まりの既定を「確認しない」にしていたが、0076 で呼び出しごとに書き込む先で決める段(`callPolicyOf`)に移した(上の「呼び出しの中身で確認を決める」)。
+  PC の既定の「確認する」も下げ、会話の上書きの「確認する」は下げない。`run_command` は `go build`・`go vet`・`go test` だけを聞かない(コマンドは worktree の外にも書けるため、ほかは確認する)。
   切り替えを入れていても、作れない状態(リポジトリでない・git が無い)なら本体を直接書くので、確認する
 - **差分**(`git.Changes` / `git.Diff`):worktree の中を全部ステージして(`add -A`。worktree の索引はアプリのもの)、索引と `base` を比べる(`diff --cached --no-renames`)。新しいファイル・消したファイルも入る。名前を変えたファイルは「消した」と「足した」の2つ(ファイルごとに選べるように)。
   画面に出す差分は `--binary` を付けない(バイナリは「Binary files … differ」の1行)、当てる差分は付ける

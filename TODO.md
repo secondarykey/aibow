@@ -12,7 +12,7 @@ aibow に残っている課題の一覧(入口)。ルールと全体の構成は
 
 | | 課題 | 資料 |
 |---|---|---|
-| ⬜ | 確認を呼び出しの中身(書き込む先・コマンドの頭)で決める(worktree では確認なしで書き本体へは確認・「今後も同じ」をコマンドごと・worktree では go build/vet/test を聞かない) | [0076-confirm-by-call.md](_docs/features/0076-confirm-by-call.md) |
+| 🔧 | 確認を呼び出しの中身(書き込む先・コマンドの頭)で決める(worktree では確認なしで書き本体へは確認・「今後も同じ」をコマンドごと・worktree では go build/vet/test を聞かない) | [0076-confirm-by-call.md](_docs/features/0076-confirm-by-call.md) |
 | ⬜ | コーディングエージェントとして洗練するの残り(テストで落ちたら直すループ・worktree の続き・元のブランチを選ぶ・コマンドが無いとき) | [検討メモ](_docs/backlog-coding-agent.md) |
 | ⬜ | コマンドの出力を途中から見せる(go test などの実行中に、出力を流して見せる) | [検討メモ](_docs/backlog.md#コマンドの出力を途中から見せる) |
 | ⬜ | 裏で要約する(返事を書き終えたあと、次に備えて2つ目の作業領域で要約しておく) | [検討メモ](_docs/backlog.md#裏で要約する) |

@@ -20,6 +20,7 @@ import (
 	"github.com/secondarykey/aibow/config"
 	"github.com/secondarykey/aibow/engine"
 	"github.com/secondarykey/aibow/format"
+	"github.com/secondarykey/aibow/tool"
 )
 
 // Store は会話・プロファイル・設定の保存先。
@@ -267,6 +268,10 @@ type ConversationSettings struct {
 	// PC の既定(tools.json)より優先する。会話を消せば一緒に消える(config の toolprefs.go)。
 	// 画面(会話の設定の画面の「ツール」)で変えるのは、使う(on)/ 使わない(off)だけ
 	ToolPolicies map[string]config.ToolPolicy `json:"tool_policies,omitempty"`
+	// CommandRules は、この会話で run_command のコマンドの頭ごとに決めた扱い(許可の文字列 `go test *` → allow / off。0076)。
+	// 確認のカードの「今後も同じ答えにする」の「この会話の間」で足す(SetCommandRules)。ツールの名前ごとの ToolPolicies とは別の欄にする
+	// (run_command を全部許すのではなく、頭が当たるコマンドだけを許すため)。会話の設定の画面では消すだけ(足せない)
+	CommandRules map[string]config.ToolPolicy `json:"command_rules,omitempty"`
 
 	// profile は、この会話のプロファイル(決まりを引くため。0014 の 6)。保存しない(会話の仕組みが読むたびに入れる。withProfile)。
 	// nil ならプロファイルを持たない(決まり無し)
@@ -312,6 +317,7 @@ func (s ConversationSettings) asDefaults() ConversationSettings {
 	s = s.normalized()
 	s.Workspace, s.WorkDir, s.Worktree, s.WorktreeName = "", "", false, ""
 	s.ToolPolicies = nil
+	s.CommandRules = nil
 	s.MCPServers = []string{}
 	s.BuiltinOff = false
 	return s
@@ -332,6 +338,14 @@ func (s ConversationSettings) validate() error {
 	for name, p := range s.ToolPolicies {
 		if !p.ValidInConversation() {
 			return fmt.Errorf("ツール %s の扱い %q は知らない値です(on / off / ask / allow)", name, p)
+		}
+	}
+	for rule, p := range s.CommandRules {
+		if _, ok := tool.RuleHead(rule); !ok {
+			return fmt.Errorf("コマンドの許可 %q は「go test *」の形ではありません", rule)
+		}
+		if p != config.ToolAllow && p != config.ToolOff {
+			return fmt.Errorf("コマンド %q の扱い %q は知らない値です(allow / off)", rule, p)
 		}
 	}
 	return nil
@@ -376,6 +390,9 @@ type ToolResult struct {
 	// Notice は、このツールを実行する前にアプリがしたことのお知らせ(画面のカードに出す。モデルには渡さない)。
 	// worktree を作ったこと・本体のコミットしていない変更や Git に入っていないものは入らないこと(0039)
 	Notice string `json:"notice,omitempty"`
+	// AllowedBy は、確認するはずのツールを確認せずに実行した理由(画面のカードに1行出す。モデルには渡さない。0076)。
+	// 「worktree の中なので確認しませんでした」「go test はこの会話で許しています」など。確認しなかった理由が無ければ空
+	AllowedBy string `json:"allowed_by,omitempty"`
 }
 
 // Confirmation は、実行前の確認(書き換えるツール)へのユーザーの答え。再起動しても見えるよう、結果と一緒に保存する。
@@ -390,6 +407,9 @@ type Confirmation struct {
 	// true なら会話の設定には書かず、返事が終わったら忘れる(停止・エラーで止まったときも)。Remember は allow(聞かずに実行)か off(聞かずに断る)。
 	// カードの記録から、どの範囲で答えたかが分かるように、答えと一緒に保存する
 	ForReply bool `json:"for_reply,omitempty"`
+	// Heads は、run_command で「今後も同じ」が効いたコマンドの頭(go test など。0076)。Remember はツールではなく、この頭に効いた。
+	// 頭ごとに off にしたものを聞かずに断ったときも、どの頭に当たったかを入れる
+	Heads []string `json:"heads,omitempty"`
 }
 
 // Compaction は要約1件(compact の summary)。
