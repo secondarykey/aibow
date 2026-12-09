@@ -28,6 +28,9 @@ type FixedTools struct {
 	// Policy は、ツールの扱い(off / ask / allow)。group は組み込みなら空、MCP のツールならサーバーの名前。
 	// confirmable は書き換えるツール・コマンドか(tool.Confirmable。決まりの既定で確認するもの)。nil なら全部使わない
 	Policy func(group, name string, confirmable bool) config.ToolPolicy
+	// Commands は、run_command のうち許したコマンドの頭(許可の文字列 `go test *`。--allowedTools の Bash(go test *)。0076 の決定事項 11)。
+	// Policy が run_command を ask にしたとき、区切った頭が全部ここに当たれば実行し、当たらなければ断る(聞く人がいないため)
+	Commands []string
 }
 
 // PolicyFromFixed は、ツールの扱いをその回だけの決まり(SetFixedTools)で決めたこと(ToolState.From)

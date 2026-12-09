@@ -86,6 +86,11 @@ type ConfirmRequest struct {
 	ID      string          `json:"id"`      // 答えるときに渡す(古い確認への答えを取り違えないため)
 	Call    format.ToolCall `json:"call"`    // どの呼び出しか
 	Preview tool.Preview    `json:"preview"` // 何をするか(パス・上書きか・差分)
+	// ByHead は、「今後も同じ答えにする」がツールではなくコマンドの頭に効くか(run_command。0076 の決定事項 6)。
+	// Heads は、そのうちまだ許していない頭(カードに「go test で始まるコマンド」と書き、答えで覚える)。
+	// ByHead で Heads が空なら、区切れないコマンドなので「今後も同じ」は選べない(この1回だけ)
+	ByHead bool     `json:"by_head,omitempty"`
+	Heads  []string `json:"heads,omitempty"`
 }
 
 // ErrGenerating は、同じ人の別の送信の生成中に送信されたときのエラー(ほかの人の生成中は断らない。turns.go)。
@@ -142,8 +147,11 @@ type Conversations struct {
 
 // pendingConfirm は答えを待っている確認1つ。
 type pendingConfirm struct {
-	id     string
-	tool   string // 確認しているツールの名前(これから先の扱いを会話の上書きに書くとき使う)
+	id   string
+	tool string // 確認しているツールの名前(これから先の扱いを会話の上書きに書くとき使う)
+	// byHead・heads は、これから先の扱いをツールではなくコマンドの頭に書くか・書く頭(run_command。0076)
+	byHead bool
+	heads  []string
 	req    ConfirmRequest
 	answer chan Confirmation
 }
@@ -498,7 +506,8 @@ func (cs *Conversations) CreateIn(ctx context.Context, profileID uuid.UUID, sett
 		s = settings.normalized()
 	}
 	s.profile = nil
-	s.WorkDir = "" // 前の作業フォルダは、新しい会話には書かない(ワークスペースを使う。0035)
+	s.WorkDir = ""       // 前の作業フォルダは、新しい会話には書かない(ワークスペースを使う。0035)
+	s.CommandRules = nil // コマンドの頭ごとの許可は、確認のカードで足すものなので、画面から来た値では作らない(0076)
 	if cs.noWorkDir {
 		s.Workspace, s.Worktree = "", false
 	}
@@ -584,6 +593,7 @@ func (cs *Conversations) UpdateSettings(ctx context.Context, id uuid.UUID, s Con
 		s.Workspace, s.Worktree = stored.Workspace, stored.Worktree // 決めも消しもしない(画面には空で見せているため)
 	}
 	s.WorktreeName = stored.WorktreeName // worktree の名前は SetWorktreeName だけで変える(画面の古い設定で、最初の送信で作った名前を消さない)
+	s.CommandRules = keptRules(stored.CommandRules, s.CommandRules)
 	if err := cs.keepWorktree(id, stored, &s); err != nil {
 		return err
 	}

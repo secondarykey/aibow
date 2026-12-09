@@ -224,8 +224,19 @@ func (a *Args) set(name, value string) error {
 }
 
 // splitNames は --allowedTools の値を、, と空白で分ける(claude と同じく、どちらで区切ってもよい)。
+//
+// かっこの中(Bash(go test *) のコマンドの頭。0076)は分けない。
 func splitNames(v string) []string {
-	return strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' })
+	depth := 0
+	return strings.FieldsFunc(v, func(r rune) bool {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			depth = max(0, depth-1)
+		}
+		return depth == 0 && (r == ',' || r == ' ' || r == '\t' || r == '\n')
+	})
 }
 
 // setPrompt は名前の無い引数から依頼の文を決める。無いか - なら標準入力から読む。

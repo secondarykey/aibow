@@ -248,27 +248,28 @@ func (cs *Conversations) runTool(ctx context.Context, conv Conversation, c forma
 }
 
 // runFound は、見つかったツールを(確認が要るなら確認してから)実行する。
+// 確認するかは、ツールの扱い(policyOf)と呼び出しの中身(書き込む先・コマンドの頭。callPolicyOf。0076)で決める。
 func (cs *Conversations) runFound(ctx context.Context, conv Conversation, c format.ToolCall, t tool.Tool, args tool.Args, emit func(ChatEvent)) StoredMessage {
 	var conf *Confirmation
 	var err error
-	// 確認のカードで「この返事の間」と答えたツールは、この返事が終わるまで聞かない(0051 の決定事項 11)
-	reply := cs.replyPolicy(ctx, conv.ID, c.Name)
-	if reply == config.ToolOff {
-		log.Noticef("ツール %s は、確認のカードで「この返事の間は拒否」と答えたので、聞かずに断ります(会話 %s)", c.Name, conv.ID)
-		res := toolMessage(conv.ID, c, replyOffText, false, 0)
-		res.ToolResult.Confirm = &Confirmation{Remember: config.ToolOff, ForReply: true}
+	cp := cs.callPolicyOf(ctx, conv.ID, conv.Settings, t, args)
+	if cp.policy == config.ToolOff {
+		// 「この返事の間は拒否」と答えたツール(0051 の決定事項 11)・「使わない」にしたコマンドの頭(0076)・aibow-cli で許していないコマンド
+		log.Noticef("ツール %s を聞かずに断ります(%s。会話 %s)", c.Name, strings.TrimPrefix(cp.why, errorPrefix), conv.ID)
+		res := toolMessage(conv.ID, c, cp.why, strings.HasPrefix(cp.why, errorPrefix), 0)
+		res.ToolResult.Confirm = cp.confirm
 		return res
 	}
-	if _, self := t.(tool.SelfConfirming); reply == config.ToolAllow && !self {
-		// 実行の途中で確かめるツール(run_command など)は、聞かずに受け入れたときに askFor が出すので、ここでは出さない(1回の実行で2行にしない)
-		log.Noticef("ツール %s は、確認のカードで「この返事の間は実行」と答えたので、聞かずに実行します(会話 %s)", c.Name, conv.ID)
+	_, self := t.(tool.SelfConfirming)
+	if cp.policy == config.ToolAllow {
+		cs.logUnasked(conv.ID, t, cp, self)
 	}
-	if reply != config.ToolAllow && cs.needsConfirm(conv.ID, conv.Settings, t) {
+	if cp.policy == config.ToolAsk && !self {
 		ct, ok := t.(tool.Confirmable)
 		if !ok {
 			ct = argsPreview{t} // 確認の内容を作れないツール(読むだけのツールを「確認する」にしたとき)は、引数を見せる
 		}
-		if conf, err = cs.confirm(ctx, conv.ID, c, ct, args, emit); err != nil {
+		if conf, err = cs.confirm(ctx, conv.ID, c, ct, args, cp, emit); err != nil {
 			return toolMessage(conv.ID, c, errorPrefix+err.Error(), true, 0)
 		}
 		if !conf.Approved {
@@ -287,9 +288,13 @@ func (cs *Conversations) runFound(ctx context.Context, conv Conversation, c form
 		// MCP のサーバーのツールは、実行の途中でサーバーが確認を求めてくることがある(0007 の 5-3)。
 		// 時間の上限はツールが自分で数える(確認を待つ時間を数えないため)ので、execute は通さない
 		var asked *Confirmation
-		text, err = it.RunInteractive(ctx, args, cs.askFor(ctx, conv, c, t, args, emit, &asked, &waited))
+		var allowedBy string
+		text, err = it.RunInteractive(ctx, args, cs.askFor(ctx, conv, c, t, args, emit, &asked, &waited, &allowedBy))
 		if asked != nil {
 			conf = asked // カードに残すのは、サーバーからの確認の答え(差分を見て決めたほう)
+		}
+		if allowedBy != "" {
+			cp.why = allowedBy
 		}
 	} else {
 		text, err = cs.execute(ctx, t, args)
@@ -303,7 +308,25 @@ func (cs *Conversations) runFound(ctx context.Context, conv Conversation, c form
 		res = toolMessage(conv.ID, c, errorPrefix+err.Error(), true, sec)
 	}
 	res.ToolResult.Confirm = conf
+	if conf == nil && cp.policy != config.ToolOff && cp.why != "" {
+		res.ToolResult.AllowedBy = cp.why // 聞かなかった理由をカードに出す(決定事項 9)
+	}
 	return res
+}
+
+// logUnasked は、ふだんは確認するツール(書き換えるツール・コマンド)を聞かずに実行することをログに出す(確認せずに実行したツールは Notice)。
+// 実行の途中で確かめるツール(aibow の中の MCP のサーバー越しの run_command など)は、聞かずに受け入れたときに askFor が出すので、ここでは出さない
+// (1回の実行で2行にしない)。
+func (cs *Conversations) logUnasked(conv uuid.UUID, t tool.Tool, cp callPolicy, self bool) {
+	_, confirmable := t.(tool.Confirmable)
+	if self || (!confirmable && cp.why == "") {
+		return
+	}
+	if cp.why == "" {
+		log.Noticef("ツール %s は「確認しない」の扱いなので、聞かずに実行します(会話 %s)", t.Def().Name, conv)
+		return
+	}
+	log.Noticef("ツール %s を聞かずに実行します(%s。会話 %s)", t.Def().Name, cp.why, conv)
 }
 
 // replyOffText は、「この返事の間は拒否」と答えたツールが、また呼ばれたときにモデルに返す結果(0051 の決定事項 11)。
@@ -322,6 +345,10 @@ func rememberNote(conf *Confirmation) string {
 	switch {
 	case conf.Remember != config.ToolOff:
 		return ""
+	case len(conf.Heads) > 0 && conf.ForReply:
+		return "。" + headOffText(headsLabel(conf.Heads))
+	case len(conf.Heads) > 0:
+		return fmt.Sprintf("。この会話では、%s で始まるコマンドは今後使えません", headsLabel(conf.Heads))
 	case conf.ForReply:
 		return "。" + replyOffText
 	default:
@@ -331,28 +358,34 @@ func rememberNote(conf *Confirmation) string {
 
 // askFor は、MCP のサーバーが実行の途中で確認を求めてきたときに、ユーザーに聞く関数を作る(0007 の 5-3)。
 //
-// 聞くかどうかは、呼ぶ前の確認と同じく、ツールの扱いで決める(会話の設定を読み直す。カードで「この会話では今後聞かない」にしたら、すぐ効く)。
-// 「確認しない」なら聞かずに受け入れる。聞いたときは、今の確認のカード(サーバーが送ってきた差分など)を出し、答えを asked に、
-// 待った時間を waited に入れる(結果に答えを残すためと、実行の秒数から待った時間を外すため)。
+// 聞くかどうかは、呼ぶ前の確認と同じく、ツールの扱いと呼び出しの中身で決める(callPolicyOf。会話の設定を読み直す。
+// カードで「この会話では今後聞かない」にしたら、すぐ効く)。「確認しない」なら聞かずに受け入れる。聞いたときは、今の確認のカード
+// (サーバーが送ってきた差分など)を出し、答えを asked に、待った時間を waited に入れる(結果に答えを残すためと、実行の秒数から待った時間を外すため)。
+// 聞かずに受け入れた理由は allowedBy に入れる(カードに出す。0076)。
 //
 // 会話を読み直すときは、送信の ctx(sendCtx。利用者が入っている)を使う。確認を求める呼び出しの ctx は MCP のつながりのもので、利用者を持たないため。
-func (cs *Conversations) askFor(sendCtx context.Context, conv Conversation, c format.ToolCall, t tool.Tool, args tool.Args, emit func(ChatEvent), asked **Confirmation, waited *time.Duration) tool.Ask {
+func (cs *Conversations) askFor(sendCtx context.Context, conv Conversation, c format.ToolCall, t tool.Tool, args tool.Args, emit func(ChatEvent), asked **Confirmation, waited *time.Duration, allowedBy *string) tool.Ask {
 	return func(ctx context.Context, pv tool.Preview) (tool.Answer, error) {
 		set := conv.Settings
 		if fresh, err := cs.loadOnly(sendCtx, conv.ID); err == nil {
 			set = fresh.Settings
 		}
-		if cs.toolPolicy(set, t) == config.ToolAllow {
-			log.Noticef("ツール %s: サーバーからの確認を、「確認しない」の扱いなので聞かずに受け入れます", t.Def().Name)
+		cp := cs.callPolicyOf(sendCtx, conv.ID, set, t, args)
+		switch cp.policy {
+		case config.ToolAllow:
+			if cp.why == "" {
+				log.Noticef("ツール %s: サーバーからの確認を、「確認しない」の扱いなので聞かずに受け入れます", t.Def().Name)
+			} else {
+				log.Noticef("ツール %s: サーバーからの確認を、聞かずに受け入れます(%s)", t.Def().Name, cp.why)
+			}
+			*allowedBy = cp.why
 			return tool.Answer{Approved: true}, nil
-		}
-		// 確認のカードで「この返事の間は実行」と答えたツールも聞かない(0051 の決定事項 11。拒否のほうは、実行する前の runFound で断っている)
-		if cs.replyPolicy(sendCtx, conv.ID, c.Name) == config.ToolAllow {
-			log.Noticef("ツール %s: サーバーからの確認を、「この返事の間は実行」と答えたので聞かずに受け入れます", t.Def().Name)
-			return tool.Answer{Approved: true}, nil
+		case config.ToolOff:
+			// 呼ぶ前(runFound)に断っているので、ふつうは来ない(実行の途中で会話の設定が変わったとき)
+			return tool.Answer{Approved: false, Reason: cp.why}, nil
 		}
 		begin := time.Now()
-		got, err := cs.confirm(ctx, conv.ID, c, fixedPreview{Tool: t, pv: pv}, args, emit)
+		got, err := cs.confirm(ctx, conv.ID, c, fixedPreview{Tool: t, pv: pv}, args, cp, emit)
 		*waited += time.Since(begin)
 		if err != nil {
 			return tool.Answer{}, err
@@ -385,24 +418,6 @@ func (cs *Conversations) lookupTool(set ConversationSettings, c format.ToolCall)
 		return nil, nil, err
 	}
 	return t, args, nil
-}
-
-// needsConfirm は、ツールを確認してから実行するか(扱いが「確認する」なら確認する)。
-// 「確認しない」は、設定の画面の「ツール」(PC の既定)と会話の設定の画面の「ツール」(この会話だけ)で選ぶ(0010)。
-// ふだんは確認するツール(書き換えるツール・コマンド・MCP のツール)を聞かずに実行するときは、ログに出す。
-func (cs *Conversations) needsConfirm(conv uuid.UUID, set ConversationSettings, t tool.Tool) bool {
-	if _, ok := t.(tool.SelfConfirming); ok {
-		// 確認は、実行の途中でツール(aibow の中の自作の MCP サーバー)が差分を送ってきたときに1回だけ聞く(askFor。聞くかは扱いで決める)
-		return false
-	}
-	if cs.toolPolicy(set, t) != config.ToolAllow {
-		return true
-	}
-	_, confirmable := t.(tool.Confirmable)
-	if confirmable {
-		log.Noticef("ツール %s は「確認しない」の扱いなので、聞かずに実行します(会話 %s)", t.Def().Name, conv)
-	}
-	return false
 }
 
 // argsPreview は、確認の内容を作れないツール(読むだけのツール)を確認するときに、引数を見せる。
@@ -439,13 +454,14 @@ func didYouMean(tools []tool.Tool, name string) string {
 // 「ループを途中で止めて、ユーザーの返事を待つ」のは、チャネルで待つだけでできる。
 // 待つ間は時間の上限に数えない(ユーザーが読む時間なので)。停止ボタン(ctx)では止まる。
 // 確認の内容を作れないとき(置き換える場所が見つからない、など)は、聞かずにエラーを返す。
-func (cs *Conversations) confirm(ctx context.Context, conv uuid.UUID, c format.ToolCall, t tool.Confirmable, args tool.Args, emit func(ChatEvent)) (*Confirmation, error) {
+// cp は呼び出しの扱い(run_command なら、カードの「今後も同じ」が効く頭)。
+func (cs *Conversations) confirm(ctx context.Context, conv uuid.UUID, c format.ToolCall, t tool.Confirmable, args tool.Args, cp callPolicy, emit func(ChatEvent)) (*Confirmation, error) {
 	pv, err := t.Preview(args)
 	if err != nil {
 		return nil, err
 	}
-	req := ConfirmRequest{ID: uuid.NewV7().String(), Call: c, Preview: pv}
-	p := &pendingConfirm{id: req.ID, tool: c.Name, req: req, answer: make(chan Confirmation, 1)}
+	req := ConfirmRequest{ID: uuid.NewV7().String(), Call: c, Preview: pv, ByHead: cp.byHead, Heads: cp.heads}
+	p := &pendingConfirm{id: req.ID, tool: c.Name, req: req, byHead: cp.byHead, heads: cp.heads, answer: make(chan Confirmation, 1)}
 	// 待っている確認は、この人の進行中の送信に置く(答えるとき・取り直すときも、自分の送信からしか引けない。turns.go)
 	cs.turnMu.Lock()
 	turn := cs.turnIn(ctx, conv)
@@ -524,6 +540,10 @@ func (cs *Conversations) Answer(ctx context.Context, conv uuid.UUID, id string, 
 	if p == nil {
 		return errors.New("この確認はもう待っていません(停止したか、すでに答えています)")
 	}
+	if p.byHead {
+		// run_command は、ツールではなくコマンドの頭に効かせる(0076 の決定事項 6)
+		return cs.answerByHead(ctx, conv, p, a)
+	}
 	if a.Remember != "" && !a.ForReply {
 		if err := cs.SetToolPolicy(ctx, conv, p.tool, a.Remember); err != nil {
 			return fmt.Errorf("ツール %s のこれから先の扱いを保存できません: %w", p.tool, err)
@@ -553,6 +573,57 @@ func (cs *Conversations) Answer(ctx context.Context, conv uuid.UUID, id string, 
 	a.Reason = strings.TrimSpace(a.Reason)
 	p.answer <- a
 	return nil
+}
+
+// answerByHead は、run_command の確認に答える。「今後も同じ」は、まだ許していない頭 p.heads に効かせる(つないだコマンドの全体は覚えない)。
+// この会話の間なら会話の設定のコマンドの許可(CommandRules)に、この返事の間なら進行中の送信に書く。answerMu を持って呼ぶ。
+func (cs *Conversations) answerByHead(ctx context.Context, conv uuid.UUID, p *pendingConfirm, a Confirmation) error {
+	if a.Remember != "" && len(p.heads) == 0 {
+		// 区切れないコマンド・頭がもう全部許されているコマンドは、覚える頭が無い(カードでも選べない)。この1回だけの答えにする
+		log.Infof("コマンドの頭が無いので、「今後も同じ答えにする」はこの1回だけにします(会話 %s)", conv)
+		a.Remember, a.ForReply = "", false
+	}
+	if a.Remember != "" {
+		a.Heads = slices.Clone(p.heads)
+	}
+	if a.Remember != "" && !a.ForReply {
+		if err := cs.SetCommandRules(ctx, conv, a.Heads, a.Remember); err != nil {
+			return fmt.Errorf("コマンド %s のこれから先の扱いを保存できません: %w", headsLabel(a.Heads), err)
+		}
+		log.Noticef("%s で始まるコマンドを、この会話では%sにしました(確認のカードから)", headsLabel(a.Heads), headPolicyLabel(a.Remember))
+	}
+	cs.turnMu.Lock()
+	t := cs.turnIn(ctx, conv)
+	still := t != nil && t.pending == p
+	if still {
+		t.pending = nil
+		if a.Remember != "" && a.ForReply {
+			if t.replyRules == nil {
+				t.replyRules = map[string]config.ToolPolicy{}
+			}
+			for _, h := range a.Heads {
+				t.replyRules[tool.CommandRule(h)] = a.Remember
+			}
+		}
+	}
+	cs.turnMu.Unlock()
+	if !still {
+		return errors.New("この確認はもう待っていません(停止したか、すでに答えています)")
+	}
+	if a.Remember != "" && a.ForReply {
+		log.Noticef("%s で始まるコマンドを、この返事の間は%sにしました(確認のカードから。会話の設定には保存しません)", headsLabel(a.Heads), headPolicyLabel(a.Remember))
+	}
+	a.Reason = strings.TrimSpace(a.Reason)
+	p.answer <- a
+	return nil
+}
+
+// headPolicyLabel は、コマンドの頭の扱いをログに書く言葉。
+func headPolicyLabel(p config.ToolPolicy) string {
+	if p == config.ToolOff {
+		return "使わない"
+	}
+	return "確認せずに実行する"
 }
 
 // SetToolPolicy は、会話のツールの扱いの上書きを1つだけ変えて保存する(policy が空なら上書きを消す)。

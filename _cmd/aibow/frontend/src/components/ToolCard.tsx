@@ -6,17 +6,20 @@
 // 「今後も同じ答えにする」は、しない・この返事の間・この会話の間から選ぶ(0051 の決定事項 10・11。0049 ではチェック1つだった)。
 // この会話の間は、拒否なら「今後許可しない」(この会話ではモデルから隠す)、実行なら「この会話では今後聞かない」(0010)。
 // この返事の間は、この返事が終わるまで聞かずに実行する・断る(会話の設定には書かない。次の送信ではまた聞く)。
+// 「今後も同じ」の効く先は範囲の選択の前に書く(0076 の決定事項 6・10):run_command はツールではなくコマンドの頭(go test で始まるコマンド。
+// つないだコマンドなら、まだ許していない頭を並べる)、ほかのツールはそのツールの呼び出しすべて(write_file のすべてのファイル)。
+// 確認せずに実行したツールは、その理由(worktree の中なので、この会話で許したコマンド、など)を1行目の札と中に出す(0076 の決定事項 9)。
 // MCP のサーバーのツールは中身が見えないので、全部確認する。差分の代わりに、サーバーに渡す引数(JSON)を出す。
 // MCP のツールは、名前の前にサーバーの名前を小さく出す(モデルに見せる名前は「サーバーの名前__ツールの名前」なので、前の部分は外して出す)。
 // 答えると Go の待っているループに届き、受け取られたら確認を閉じて「実行中… N秒」にする(0049)。結果が届いたら、ほかのカードと同じく畳んだ1行に戻る。
 // 作業の予定(update_plan。0037)は、引数と結果ではなく、予定のチェックリストとして出す(PlanCard)。
 import { useEffect, useState } from "react";
-import { LuBan, LuCheck, LuFolder, LuGitBranch, LuHourglass, LuLoaderCircle, LuWrench, LuX } from "react-icons/lu";
+import { LuBan, LuCheck, LuFolder, LuGitBranch, LuHourglass, LuLoaderCircle, LuShieldCheck, LuWrench, LuX } from "react-icons/lu";
 import { ToolPolicy } from "../../bindings/github.com/secondarykey/aibow/config";
 import type { ConfirmRequest } from "../../bindings/github.com/secondarykey/aibow";
 import type { ToolView } from "../transcript";
 import { CodeBlock } from "./CodeBlock";
-import { TOOL_LABELS } from "../toolLabels";
+import { TOOL_LABELS, scopeOf } from "../toolLabels";
 import { PlanCard, planOf } from "./PlanCard";
 
 interface Props {
@@ -48,12 +51,13 @@ export function ToolCard({ tool, generating, onAnswer }: Props) {
         {state === "confirm" && <span className="tool-status"><LuHourglass /> 確認待ち</span>}
         {state === "running" && generating && <span className="tool-status"><LuLoaderCircle className="spin" /> 実行中… {sec}秒</span>}
         {state === "ok" && <span className="tool-status"><LuCheck /> {tool.sec?.toFixed(2)}秒</span>}
-        {state === "rejected" && <span className="tool-status"><LuBan /> {rejectedLabel(tool)}</span>}
+        {state === "rejected" && <span className="tool-status" title={rejectedTitle(tool)}><LuBan /> {rejectedLabel(tool)}</span>}
         {state === "ok" && tool.decision?.remember === ToolPolicy.ToolAllow && (
           tool.decision.for_reply
-            ? <span className="tool-tag" title="このツールは、この返事が終わるまで確認せずに実行する">この返事の間は聞かない</span>
-            : <span className="tool-tag" title="このツールは、この会話では今後確認せずに実行する">この会話では今後聞かない</span>
+            ? <span className="tool-tag" title={`${rememberTarget(tool)}は、この返事が終わるまで確認せずに実行する`}>この返事の間は聞かない</span>
+            : <span className="tool-tag" title={`${rememberTarget(tool)}は、この会話では今後確認せずに実行する`}>この会話では今後聞かない</span>
         )}
+        {state !== "confirm" && tool.allowedBy && <span className="tool-tag" title={tool.allowedBy}>確認なし</span>}
         {state === "error" && <span className="tool-status"><LuX /> エラー</span>}
         {tool.elided && (
           <span className="tool-tag" title="会話の上限に収めるため、モデルにはこの結果を省いて、短い一文だけを渡しています。ここに出ている結果は保存したままです">省略して渡した</span>
@@ -62,7 +66,7 @@ export function ToolCard({ tool, generating, onAnswer }: Props) {
       <div className="tool-body">
         {tool.confirm ? (
           // key: 1つの呼び出しで確認が2回来る(呼ぶ前の確認と、MCP のサーバーからの確認。0007)ので、確認ごとに作り直して「答えた」の状態を持ち越さない
-          <Confirm key={tool.confirm.id} req={tool.confirm} onAnswer={onAnswer} />
+          <Confirm key={tool.confirm.id} req={tool.confirm} name={name} server={server} onAnswer={onAnswer} />
         ) : tool.raw ? (
           <>
             <div className="tool-label">モデルが書いた呼び出し</div>
@@ -75,6 +79,10 @@ export function ToolCard({ tool, generating, onAnswer }: Props) {
               <pre>{tool.args.map(a => `${a.name}: ${a.value}`).join("\n")}</pre>
             )}
           </>
+        )}
+        {tool.allowedBy && !tool.confirm && (
+          // 確認せずに実行した理由(0076 の決定事項 9)
+          <p className="tool-notice"><LuShieldCheck /> {tool.allowedBy}</p>
         )}
         {tool.notice && (
           // アプリが実行の前にしたこと(worktree を作った、など)。モデルには渡していない
@@ -113,19 +121,45 @@ function rejectedLabel(tool: ToolView): string {
   return tool.decision.for_reply ? "この返事の間は拒否" : "今後許可しない";
 }
 
+// rejectedTitle は、「今後も同じ」で拒否したものが何に効いているか(コマンドの頭なら、どのコマンドか)
+function rejectedTitle(tool: ToolView): string | undefined {
+  if (tool.decision?.remember !== ToolPolicy.ToolOff) return undefined;
+  return `${rememberTarget(tool)}は、${tool.decision.for_reply ? "この返事の間は" : "この会話では今後"}使わない`;
+}
+
+// rememberTarget は、答えた「今後も同じ」が効いている先(コマンドの頭に効いたなら「go test で始まるコマンド」)
+function rememberTarget(tool: ToolView): string {
+  const heads = tool.decision?.heads ?? [];
+  return heads.length > 0 ? `${heads.join("・")} で始まるコマンド` : "このツール";
+}
+
 // Scope は「今後も同じ答えにする」の範囲(0051 の決定事項 10)。初めは「しない」
 type Scope = "none" | "reply" | "conversation";
-const SCOPES: { id: Scope; label: string; title: string }[] = [
-  { id: "none", label: "しない", title: "この1回だけ答えます" },
-  { id: "reply", label: "この返事の間", title: "「実行」なら、この返事が終わるまで、このツールは確認せずに実行します。\n「拒否」なら、この返事が終わるまで、確認せずに断ります。次の送信では、また確認します" },
-  { id: "conversation", label: "この会話の間", title: "「実行」なら、この会話ではこのツールを今後は確認せずに実行します。\n「拒否」なら、この会話ではこのツールをモデルに見せません" },
-];
+
+// scopes は範囲の選択肢。byHead なら、ツールではなくコマンドの頭に効く(0076。run_command はモデルに見せたまま)
+function scopes(byHead: boolean): { id: Scope; label: string; title: string }[] {
+  const what = byHead ? "これらの頭で始まるコマンド" : "このツール";
+  return [
+    { id: "none", label: "しない", title: "この1回だけ答えます" },
+    { id: "reply", label: "この返事の間", title: `「実行」なら、この返事が終わるまで、${what}は確認せずに実行します。\n「拒否」なら、この返事が終わるまで、確認せずに断ります。次の送信では、また確認します` },
+    {
+      id: "conversation", label: "この会話の間",
+      title: byHead
+        ? `「実行」なら、この会話では${what}を今後は確認せずに実行します。\n「拒否」なら、この会話では${what}を確認せずに断ります`
+        : "「実行」なら、この会話ではこのツールを今後は確認せずに実行します。\n「拒否」なら、この会話ではこのツールをモデルに見せません",
+    },
+  ];
+}
 
 // 確認の答え方(0049 の決定事項 4〜7):
 //   1行目 = 拒否する側(理由の欄と「拒否」)、2行目 = 実行する側(「今後も同じ答えにする」の範囲と「実行」)。
 //   「今後も同じ」は1回押しただけでは決まらないよう、範囲を選ぶのとボタンの2つの操作にした。範囲は拒否にも実行にも効く。
 //   「拒否」と「実行」は隣り合わせない。Enter だけで実行されないよう、フォーカスは「実行」に置かない
-function Confirm({ req, onAnswer }: { req: ConfirmRequest; onAnswer: Props["onAnswer"] }) {
+function Confirm({ req, name, server, onAnswer }: { req: ConfirmRequest; name: string; server?: string; onAnswer: Props["onAnswer"] }) {
+  const byHead = !!req.by_head;
+  const heads = req.heads ?? [];
+  // 区切れないコマンド(引用符が閉じていない、など)・頭がもう全部許されているコマンドは、覚える頭が無いので「今後も同じ」は選べない
+  const fixedOnce = byHead && heads.length === 0;
   const [reason, setReason] = useState("");
   const [scope, setScope] = useState<Scope>("none");
   // 答えてから確認が閉じるまでの間は押せなくする(2回押しても、Go は1回目しか受け取らない)。受け取られなかったら戻す
@@ -171,11 +205,22 @@ function Confirm({ req, onAnswer }: { req: ConfirmRequest; onAnswer: Props["onAn
           <button className="confirm-reject" disabled={sent} onClick={() => answer(false)}>拒否</button>
         </div>
         <div className="confirm-row">
-          <div className="confirm-remember" role="radiogroup" aria-label="今後も同じ答えにする">
-            <span>今後も同じ答えにする:</span>
-            {SCOPES.map(s => (
+          <div
+            className="confirm-remember"
+            role="radiogroup"
+            aria-label="今後も同じ答えにする"
+            title={fixedOnce ? "このコマンドは、頭で覚えられないため(リダイレクトがある、引用符が閉じていない、など)、この1回だけ答えます" : undefined}
+          >
+            <span>
+              今後も同じ答えにする
+              {byHead
+                ? heads.length > 0 && <>(<span className="confirm-scope">{heads.map((h, i) => <span key={h}>{i > 0 && "・"}<code>{h}</code></span>)} で始まるコマンド</span>)</>
+                : <>(<span className="confirm-scope">{scopeOf(name, server)}</span>)</>}
+              :
+            </span>
+            {scopes(byHead).map(s => (
               <label key={s.id} title={s.title}>
-                <input type="radio" name={`scope-${req.id}`} checked={scope === s.id} disabled={sent} onChange={() => setScope(s.id)} />
+                <input type="radio" name={`scope-${req.id}`} checked={scope === s.id} disabled={sent || (fixedOnce && s.id !== "none")} onChange={() => setScope(s.id)} />
                 {s.label}
               </label>
             ))}

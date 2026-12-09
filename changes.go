@@ -31,7 +31,8 @@ func SettingsChanges(old, next ConversationSettings) []string {
 			out = append(out, it.label)
 		}
 	}
-	if !maps.Equal(old.ToolPolicies, next.ToolPolicies) {
+	// この会話で許したコマンド(0076)も、画面では「ツール」の中にあるので同じ項目にする
+	if !maps.Equal(old.ToolPolicies, next.ToolPolicies) || !maps.Equal(old.CommandRules, next.CommandRules) {
 		out = append(out, "ツール")
 	}
 	return out

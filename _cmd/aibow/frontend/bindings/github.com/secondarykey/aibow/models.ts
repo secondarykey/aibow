@@ -240,6 +240,14 @@ export interface ConfirmRequest {
      * 何をするか(パス・上書きか・差分)
      */
     "preview": tool$0.Preview;
+
+    /**
+     * ByHead は、「今後も同じ答えにする」がツールではなくコマンドの頭に効くか(run_command。0076 の決定事項 6)。
+     * Heads は、そのうちまだ許していない頭(カードに「go test で始まるコマンド」と書き、答えで覚える)。
+     * ByHead で Heads が空なら、区切れないコマンドなので「今後も同じ」は選べない(この1回だけ)
+     */
+    "by_head"?: boolean;
+    "heads"?: string[] | null;
 }
 
 /**
@@ -269,6 +277,12 @@ export interface Confirmation {
      * カードの記録から、どの範囲で答えたかが分かるように、答えと一緒に保存する
      */
     "for_reply"?: boolean;
+
+    /**
+     * Heads は、run_command で「今後も同じ」が効いたコマンドの頭(go test など。0076)。Remember はツールではなく、この頭に効いた。
+     * 頭ごとに off にしたものを聞かずに断ったときも、どの頭に当たったかを入れる
+     */
+    "heads"?: string[] | null;
 }
 
 /**
@@ -454,6 +468,13 @@ export interface ConversationSettings {
      * 画面(会話の設定の画面の「ツール」)で変えるのは、使う(on)/ 使わない(off)だけ
      */
     "tool_policies"?: { [_ in string]?: config$0.ToolPolicy } | null;
+
+    /**
+     * CommandRules は、この会話で run_command のコマンドの頭ごとに決めた扱い(許可の文字列 `go test *` → allow / off。0076)。
+     * 確認のカードの「今後も同じ答えにする」の「この会話の間」で足す(SetCommandRules)。ツールの名前ごとの ToolPolicies とは別の欄にする
+     * (run_command を全部許すのではなく、頭が当たるコマンドだけを許すため)。会話の設定の画面では消すだけ(足せない)
+     */
+    "command_rules"?: { [_ in string]?: config$0.ToolPolicy } | null;
 }
 
 /**
@@ -958,6 +979,12 @@ export interface ToolResult {
      * worktree を作ったこと・本体のコミットしていない変更や Git に入っていないものは入らないこと(0039)
      */
     "notice"?: string;
+
+    /**
+     * AllowedBy は、確認するはずのツールを確認せずに実行した理由(画面のカードに1行出す。モデルには渡さない。0076)。
+     * 「worktree の中なので確認しませんでした」「go test はこの会話で許しています」など。確認しなかった理由が無ければ空
+     */
+    "allowed_by"?: string;
 }
 
 /**

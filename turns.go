@@ -17,6 +17,7 @@ package aibow
 
 import (
 	"context"
+	"maps"
 	"uuid"
 
 	"github.com/secondarykey/aibow/config"
@@ -32,6 +33,9 @@ type activeTurn struct {
 	// forReply は、確認のカードで「この返事の間」と答えたツールの扱い(ツールの名前 → allow / off。0051 の決定事項 12)。
 	// 会話の設定には書かず、この送信の中だけで覚える。送信が終われば activeTurn ごと消えるので、忘れるための処理は要らない
 	forReply map[string]config.ToolPolicy
+	// replyRules は、確認のカードで「この返事の間」と答えた run_command の頭(許可の文字列 `go test *` → allow / off。0076)。
+	// forReply と同じく、送信が終われば消える
+	replyRules map[string]config.ToolPolicy
 }
 
 // replyPolicy は、ツール name に「この返事の間」の扱いがあれば返す(無ければ空)。ctx の利用者の会話 conv の送信から引く。
@@ -42,6 +46,16 @@ func (cs *Conversations) replyPolicy(ctx context.Context, conv uuid.UUID, name s
 		return t.forReply[name]
 	}
 	return ""
+}
+
+// replyRules は、「この返事の間」の run_command の頭の扱いの写し(無ければ nil)。ctx の利用者の会話 conv の送信から引く。
+func (cs *Conversations) replyRules(ctx context.Context, conv uuid.UUID) map[string]config.ToolPolicy {
+	cs.turnMu.Lock()
+	defer cs.turnMu.Unlock()
+	if t := cs.turnIn(ctx, conv); t != nil {
+		return maps.Clone(t.replyRules)
+	}
+	return nil
 }
 
 // turnUser は、進行中の送信を引くときの利用者。
