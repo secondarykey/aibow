@@ -28,6 +28,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 	"uuid"
@@ -239,12 +240,38 @@ func (cs *Conversations) runTool(ctx context.Context, conv Conversation, c forma
 			return toolMessage(conv.ID, c, errorPrefix+err.Error(), true, 0)
 		}
 	}
-	res := cs.runFound(ctx, conv, c, t, args, emit)
+	octx, stopOutput := toolOutput(ctx, conv.ID, emit)
+	res := cs.runFound(octx, conv, c, t, args, emit)
+	stopOutput()
 	if r, ok := t.(tool.Remote); ok {
 		res.ToolResult.Server = r.Server() // どの MCP のサーバーが実行したか(画面のカードに出す)
 	}
 	res.ToolResult.Notice = notice
 	return res
+}
+
+// toolOutput は、ツールの実行中の出力(run_command の出力・MCP のサーバーの進み具合の文)を、
+// tool_output のイベントにする書き先を ctx に入れる(0077)。返す関数を呼んだあとに届いた分は捨てる。
+//
+// 途中の出力は画面に見せるだけで、モデルに渡さず、保存もしない(結果は今までどおり tool_result で届く)。
+// 書き先はツールの側の goroutine(コマンドの出力をまとめる係・MCP の通知を受ける係)から呼ばれるので、
+// 送るのを1つずつにし、ツールが時間切れのあとも動いていたときに、次のツールのカードへ出さないよう止める。
+// ログには出さない(0.5 秒ごとに来るため。決定事項 11)
+func toolOutput(ctx context.Context, conv uuid.UUID, emit func(ChatEvent)) (context.Context, func()) {
+	var mu sync.Mutex
+	stopped := false
+	w := func(text string) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !stopped && text != "" {
+			emit(ChatEvent{ConversationID: conv, Type: "tool_output", Text: text})
+		}
+	}
+	return tool.WithOutput(ctx, w), func() {
+		mu.Lock()
+		defer mu.Unlock()
+		stopped = true
+	}
 }
 
 // runFound は、見つかったツールを(確認が要るなら確認してから)実行する。

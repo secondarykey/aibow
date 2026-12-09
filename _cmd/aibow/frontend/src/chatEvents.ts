@@ -5,7 +5,7 @@
 // どの値を使い、いつ書き換えるかは、分ける前の run の中と同じ。
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { ChatEvent, ConfirmRequest, StoredMessage } from "../bindings/github.com/secondarykey/aibow";
-import { thinkLabel, toolCount, turnView, withConfirm } from "./transcript";
+import { LIVE_LINES, lastLines, thinkLabel, toolCount, turnView, withConfirm, withOutput } from "./transcript";
 import type { AssistantView, Transcript } from "./transcript";
 import type { Conversations } from "./useConversations";
 import type { Notifier } from "./toast";
@@ -36,6 +36,8 @@ export interface Live {
   // confirm は、実行前の確認を待っているツール(答えるか、結果が届くまで)。待っていなければ null。
   // 会話を切り替えても Go は待ち続けるので、ここに覚えておき、戻ったときもボタン付きのカードを出す
   confirm: ConfirmRequest | null;
+  // output は、実行中のツールの出力(tool_output で届いた分の末尾。0077)。結果が届いたら空にする。保存しない
+  output: string;
 }
 
 // RunDeps は、イベントの処理が使う useChat の中のもの(表示を変える関数・state を変える関数・ref)。run が送信ごとに組む
@@ -161,6 +163,8 @@ export function applyEvent(rs: RunState, ev: ChatEvent) {
       return onReply(rs, ev);
     case "confirm":
       return onConfirm(rs, ev);
+    case "tool_output":
+      return onToolOutput(rs, ev);
     case "tool_result":
       return onToolResult(rs, ev);
     case "error":
@@ -246,9 +250,20 @@ function onToolResult(rs: RunState, ev: ChatEvent) {
     rs.d.setConfirmingId(null);
   }
   show(rs, { waiting: true }); // 次はモデルが結果を読んで続きを書く
+  l.output = ""; // 途中の出力は見せるだけ。結果のカードは今までどおり畳んだ1行にする
   l.saved.push(ev.message);
   show(rs, { steps: turnView(l.saved).steps });
   show(rs, liveProcess(rs, false));
+}
+
+// liveMax は、実行中の出力をためておく文字数。カードには最後の数行しか出さないので、前は捨てる
+const liveMax = 8000;
+
+function onToolOutput(rs: RunState, ev: ChatEvent) {
+  const { l } = rs;
+  // 実行中のツールの出力(go test の出力など。0077)。届くたびに、実行中のカードの下の枠を最後の数行で入れ替える
+  l.output = (l.output + (ev.text ?? "")).slice(-liveMax);
+  show(rs, { steps: withOutput(turnView(l.saved).steps, lastLines(l.output, LIVE_LINES)) });
 }
 
 function onThinking(rs: RunState, ev: ChatEvent) {

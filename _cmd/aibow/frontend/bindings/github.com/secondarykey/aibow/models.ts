@@ -37,6 +37,8 @@ export interface AppSettings {
  * 	content  : 答えの断片
  * 	reply    : 返事を1件保存した(Reply)。ツールを使うと1回の送信で何件も保存する(呼び出しは Reply.ToolCalls)
  * 	tool_start  : ツールの実行を始めた(ToolCall)
+ * 	tool_output : 実行中のツールの、前の回のあとに増えた出力(Text。run_command の出力・MCP のサーバーの進み具合の文。0077)。
+ * 	              見せるだけで、モデルに渡さず保存もしない。ツールは1つずつ実行するので、どのカードかは「結果の無いカード」で分かる
  * 	tool_result : ツールの結果を保存した(Message。role tool の発言)
  * 	summarizing : 要約を作り始めた(compact の summary。返事の前か「今すぐ要約」)
  * 	summary  : 要約の断片

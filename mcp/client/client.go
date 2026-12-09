@@ -614,11 +614,13 @@ func (m *Manager) drop(s *server, err error) {
 // filesystem サーバーは、クライアントが Roots に対応していると Roots で受け取ったフォルダを引数のフォルダの代わりに使うので、
 // 名乗ると引数の作業フォルダが使われなくなるおそれがある。
 // 確認の送り直し(MRTR)は SDK に任せず remoteTool.RunInteractive で書く(確認を待つ時間を、時間の上限に数えないため)。
-// 古い版のサーバーがリクエスト(elicitation/create)で聞いてくる形には答えない(ElicitationHandler を渡していないので、SDK がエラーを返す)
+// 古い版のサーバーがリクエスト(elicitation/create)で聞いてくる形には答えない(ElicitationHandler を渡していないので、SDK がエラーを返す)。
+// 進み具合の通知(notifications/progress)は、札で引いたツールの実行中の出力の書き先に渡す(progress.go。0077)
 func newClient(version string) *mcp.Client {
 	return mcp.NewClient(&mcp.Implementation{Name: "aibow", Version: version}, &mcp.ClientOptions{
-		Capabilities:   &mcp.ClientCapabilities{Elicitation: &mcp.ElicitationCapabilities{Form: &mcp.FormElicitationCapabilities{}}},
-		MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: true},
+		Capabilities:                &mcp.ClientCapabilities{Elicitation: &mcp.ElicitationCapabilities{Form: &mcp.FormElicitationCapabilities{}}},
+		MultiRoundTrip:              &mcp.MultiRoundTripOptions{Disabled: true},
+		ProgressNotificationHandler: progress.handle,
 	})
 }
 

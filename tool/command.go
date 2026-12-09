@@ -203,7 +203,10 @@ func (t runCommand) Run(ctx context.Context, args Args) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var out outputBuffer
+	// 呼んだ側が書き先を渡していれば(画面のカード・MCP の進み具合の通知。0077)、実行中の出力も少しずつ渡す。
+	// 終わったら(止めたときも)渡すのをやめる。モデルに渡す結果は今までどおり out から作る
+	out := outputBuffer{live: newLiveOutput(OutputOf(ctx), liveInterval)}
+	defer out.live.close()
 	cmd := shellCommand(f.Path, command)
 	cmd.Stdin = nil                     // 標準入力は空(NUL / /dev/null)。入力待ちで止まらないように
 	cmd.Stdout, cmd.Stderr = &out, &out // 同じ書き先にすると、標準出力とエラー出力が出た順に1つにまとまる
@@ -248,8 +251,9 @@ func (t runCommand) Run(ctx context.Context, args Args) (string, error) {
 type outputBuffer struct {
 	mu    sync.Mutex
 	head  []byte
-	tail  []byte // 末尾。outputTail の2倍を超えたら前を捨てる
-	total int    // 受け取ったバイト数
+	tail  []byte      // 末尾。outputTail の2倍を超えたら前を捨てる
+	total int         // 受け取ったバイト数
+	live  *liveOutput // 実行中の出力を渡す先(0077)。nil なら渡さない
 }
 
 func (o *outputBuffer) Write(p []byte) (int, error) {
@@ -266,6 +270,7 @@ func (o *outputBuffer) Write(p []byte) (int, error) {
 	if len(o.tail) > 2*outputTail {
 		o.tail = append(o.tail[:0], o.tail[len(o.tail)-outputTail:]...)
 	}
+	o.live.add(p)
 	return len(p), nil
 }
 
