@@ -105,3 +105,24 @@ func TestLoadMCPConfigs(t *testing.T) {
 		}
 	}
 }
+
+// Bash(go test *) は run_command のうち go test で始まるコマンドだけを許す(0076 の決定事項 11)。Bash(go test:*) も同じ意味。
+// run_command は ask にし、頭で決めるのは会話の仕組み(FixedTools.Commands)。読めない形は警告して飛ばす
+func TestBashRules(t *testing.T) {
+	a, _ := Parse([]string{"-p", "x", "--allowedTools", "Read, Bash(go test *),Bash(go vet:*) Bash(rm) Bash()"})
+	var warns []string
+	r := resolveTools(a, nil, func(m string) { warns = append(warns, m) })
+	if !slices.Equal(r.commands, []string{"go test *", "go vet *"}) {
+		t.Errorf("頭: %v", r.commands)
+	}
+	if r.policy("", "run_command", true) != config.ToolAsk || r.builtin["run_command"] {
+		t.Error("頭だけを許したときの run_command は ask(全部は許さない)")
+	}
+	if len(warns) != 2 {
+		t.Errorf("Bash(rm) と Bash() を警告して飛ばす: %v", warns)
+	}
+	all := resolveTools(Args{AllowedSet: true, AllowedTools: []string{"Bash", "Bash(go test *)"}}, nil, func(string) {})
+	if all.policy("", "run_command", true) != config.ToolAllow {
+		t.Error("Bash だけなら今までどおり run_command 全部")
+	}
+}

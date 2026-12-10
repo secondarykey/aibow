@@ -72,7 +72,8 @@ func (o *output) event(ev aibow.ChatEvent) {
 	case "done":
 		o.last = ev.Reply
 	}
-	if o.format == FormatStream && ev.Type != "prompt" {
+	// 実行中のツールの出力(tool_output)は、claude -p の形にそろえて出さない(様子の行として標準エラーにだけ出す。0077 の決定事項 12)
+	if o.format == FormatStream && ev.Type != "prompt" && ev.Type != "tool_output" {
 		o.enc.Encode(ev)
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/secondarykey/aibow/engine"
 	"github.com/secondarykey/aibow/format"
 	"github.com/secondarykey/aibow/mcp/server"
+	"github.com/secondarykey/aibow/models"
 	"github.com/secondarykey/aibow/store"
 	"github.com/secondarykey/aibow/tool"
 )
@@ -75,6 +76,8 @@ type harness struct {
 	stderrTerminal bool
 	// sessions は、--continue の最後の会話を覚えるファイル
 	sessions string
+	// models は aibow-server のモデルの一覧の代わり(nil なら --model の名前をそのまま ID にする)
+	models func() ([]models.Entry, error)
 }
 
 func newHarness(t *testing.T, replies ...format.Output) *harness {
@@ -109,7 +112,7 @@ func (h *harness) run(t *testing.T, argv ...string) (int, string, string) {
 		return env.fail(err), out.String(), errb.String()
 	}
 	env.StderrTerminal = h.stderrTerminal
-	code := run(h.ctx, a, env, deps{gen: h.gen, store: h.st, server: "http://127.0.0.1:8089"})
+	code := run(h.ctx, a, env, deps{gen: h.gen, store: h.st, server: "http://127.0.0.1:8089", models: h.models})
 	return code, out.String(), errb.String()
 }
 
@@ -440,5 +443,20 @@ func TestRunContinue(t *testing.T) {
 		if code, _, _ := h.run(t, argv...); code != ExitUsage {
 			t.Errorf("%v: %d", argv, code)
 		}
+	}
+}
+
+// aibow-cli で作った会話には印が付く(0074)。続けても印はそのまま
+func TestRunOrigin(t *testing.T) {
+	h := newHarness(t, format.Output{Content: "はい"})
+	if code, _, errs := h.run(t, "-p", "はじめ", "-c"); code != ExitOK {
+		t.Fatalf("code=%d err=%q", code, errs)
+	}
+	if code, _, errs := h.run(t, "-p", "つづき", "-c"); code != ExitOK {
+		t.Fatalf("code=%d err=%q", code, errs)
+	}
+	list := h.conversations(t)
+	if len(list) != 1 || list[0].Origin != aibow.OriginCLI {
+		t.Errorf("会話 = %+v", list)
 	}
 }

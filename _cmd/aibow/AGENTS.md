@@ -38,6 +38,9 @@ Ollama の保存先は Ollama と同じ `OLLAMA_MODELS`。意味と既定値は 
 
 - `AIBOW_CTX` は 0002 で廃止(設定されていたらログとトーストで伝える)
 - 新しい設定も `AIBOW_` で始まる環境変数にし、[_docs/usage.md](../../_docs/usage.md) の表に追加する
+- 環境変数の多くは起動の引数(`--db` など)でも決められる(0073)。引数は `config.go` の `startArgs` に並べ、`main` の最初に `config.ParseStartArgs` で読む。
+  `config.Env` が引数を環境変数より先に見るので、設定を読む側は `env.String("AIBOW_DB", …)` と書くだけでよい。新しい設定を足したら、引数にするかも決めて `startArgs` と usage.md の表の「起動の引数」の列に足す。
+  鍵と、画面で変えられる4つの設定は引数にしない。引数の誤りは環境変数の誤りと同じく、ウィンドウとログに出す(コンソールが無いため)
 - 画面で変えられる設定(会話の上限・返事の上限・GPU の層数・presence penalty)の環境変数は「DB にまだ値が無いときの初期値」で、画面で変えたら DB の値が優先
 
 ## Wails とフロントエンドの方針
@@ -75,7 +78,7 @@ Ollama の保存先は Ollama と同じ `OLLAMA_MODELS`。意味と既定値は 
 - Go → 画面は Wails のイベント(`ui.Notifier` を `wailsNotifier` が Wails のイベントにする。画面は `backend.ts` の `onChat` / `onModelLoaded` で受け取る)。`chat` イベントは `RegisterEvent[aibow.ChatEvent]` で型を登録してあり、画面では `ev.data` が `ChatEvent` 型になる。
   `type` は `user`(保存したユーザーの発言。画面は ID を表示に付ける)/ `summarizing` / `summary`(要約の断片)/ `compact`(compact した・要約に失敗した)/
   `usage`(メーター)/ `prompt` / `thinking` / `content` / `reply`(返事を1件保存した。ツールを使うと1回の送信で何回も来る)/
-  `tool_start` / `confirm`(ツールの実行前の確認を待っている)/ `tool_result`(ツールの結果を保存した)/ `notice`(お知らせ。画面はトースト)/ `worktree`(会話の worktree を作った。0039)/ `error` / `done`
+  `tool_start` / `confirm`(ツールの実行前の確認を待っている)/ `tool_output`(実行中のツールの出力。見せるだけで保存しない。0077)/ `tool_result`(ツールの結果を保存した)/ `notice`(お知らせ。画面はトースト)/ `worktree`(会話の worktree を作った。0039)/ `error` / `done`
 - `conversation_id` が付いていて、画面は表示中の会話のものだけを出す。`done` には Go が保存した最後の返事(`reply`)が入る。
   画面は `reply` / `tool_result` で届いた保存済みの発言から吹き出しを作る([_docs/tools.md](../../_docs/tools.md))
 - `Send` の戻り値とイベントは別経路で届き順序が保証されないので、終わりは必ず `done` イベントで判定する(`Compact` も同じ)

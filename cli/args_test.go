@@ -69,3 +69,14 @@ func TestParseErrors(t *testing.T) {
 		}
 	}
 }
+
+// 環境変数の代わりに書ける置き場所(0073)。--名前 値 と --名前=値 の両方
+func TestParsePlaces(t *testing.T) {
+	a, err := Parse([]string{"-p", "x", "--log-dir", "D:/logs", "--settings=D:/s.json", "--connection", "D:/c.json", "--sessions=D:/cs.json"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.LogDir != "D:/logs" || a.SettingsPath != "D:/s.json" || a.ConnPath != "D:/c.json" || a.SessionsPath != "D:/cs.json" {
+		t.Errorf("置き場所: %+v", a)
+	}
+}

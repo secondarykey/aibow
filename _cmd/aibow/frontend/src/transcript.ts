@@ -17,8 +17,10 @@ export interface ToolView {
   sec?: number;     // 実行にかかった秒数
   server?: string;  // MCP のサーバーのツールなら、そのサーバーの名前(結果に保存されている)。組み込みのツールは空
   notice?: string;  // 実行する前にアプリがしたことのお知らせ(worktree を作った、など。0039)。モデルには渡っていない
+  allowedBy?: string; // 確認するはずのツールを確認せずに実行した理由(worktree の中なので、この会話で許したコマンド、など。0076)
   elided?: boolean; // 今の組の中の compact で、モデルには結果を省略して渡している(0040。札より短い結果は省略しないので付けない)
   confirm?: ConfirmRequest; // 実行前の確認を待っている(書き換えるツール)。カードに差分と「実行する / 拒否」を出す
+  output?: string;  // 実行中の出力の最後の行(0077)。カードの下の枠に出す。保存しないので、結果が届いたら無くなる
   decision?: Confirmation;  // 確認への答え(保存されている。拒否したら状態を「拒否」にする)
 }
 
@@ -56,6 +58,30 @@ export interface AssistantView {
   elideNote?: string;    // 送信の途中で、古い一歩の結果と思考を省略して渡したお知らせ(0040)。保存はしない
 }
 
+// 返事のあとにアプリが go build・go test を動かした確認(0078)のカード。保存された確認の発言(StoredMessage.check)か、実行中のもの
+export interface CheckView {
+  command: string;
+  running?: boolean;  // 実行中(check_start が届いて、check_result がまだ)
+  output?: string;    // 実行中の出力の最後の行(0077 と同じ。保存しない)
+  passed?: boolean;
+  code?: number;      // 終了コード(時間切れ・起動できなかったときは -1)
+  sec?: number;
+  round?: number;     // 1回の送信の中で何回目の確認か
+  timeout?: boolean;  // 時間の上限で止めた
+  skipped?: boolean;  // go が見つからないため確かめていない
+  stopped?: boolean;  // 落ちたまま止めた(直しは2回まで)
+  content?: string;   // 開いたときに出す文(落ちたときはモデルに渡した文、通ったときは出力)
+}
+
+// checkView は、保存された確認の発言をカードの表示に変える
+export function checkView(m: StoredMessage): CheckView {
+  const c = m.check!;
+  return {
+    command: c.command, passed: c.passed, code: c.code, sec: c.sec, round: c.round,
+    timeout: c.timeout || undefined, skipped: c.skipped || undefined, stopped: c.stopped || undefined, content: m.content,
+  };
+}
+
 // msgId は保存された発言の ID(UUIDv7。文字列の順 = 作った順)。モデルに渡していない発言を薄く表示するのに使う。
 // 送信した発言と返事には、Go が保存したときに付ける(user イベントと done の reply)。
 // createdAt は保存した時刻(Go の time.Time が RFC 3339 の文字列で届く)。発言の下と返事の最後に「N分前」で出す
@@ -66,6 +92,8 @@ export type Item =
   // caution: 赤いエラーではなく注意(Go の ChatEvent.Caution)。retry: 送信・生成のエラーで、横に「作り直す」を出してよい(0048 の D8)
   | { id: number; kind: "error"; text: string; caution?: boolean; retry?: boolean }
   | { id: number; kind: "divider"; compaction: Compaction }
+  // 返事のあとの確認(0078)。役割は user の発言だが、吹き出しではなくカードで出す
+  | { id: number; kind: "check"; msgId?: string; check: CheckView }
   | ({ id: number; kind: "assistant"; msgId?: string; excluded?: boolean } & AssistantView);
 
 // id を除いた Item(種類ごとに Omit する。union にそのまま Omit を使うと共通の項目しか残らないため)
@@ -78,6 +106,8 @@ export interface Transcript {
   addError(text: string, caution?: boolean, retry?: boolean): void;
   addAssistant(view?: Partial<AssistantView>): number; // 追加した返事の id を返す
   updateAssistant(id: number, patch: Partial<AssistantView>): void;
+  addCheck(check: CheckView): number; // 実行中の確認のカードを足して、その id を返す(0078)
+  updateCheck(id: number, check: CheckView): void;
   // 送信した発言・返事が保存されたら、保存された ID(薄い表示に使う)と時刻を付ける
   setSaved(id: number, m: Pick<StoredMessage, "id" | "created_at">): void;
   remove(id: number): void;
@@ -108,6 +138,10 @@ export function useTranscript(): Transcript {
     ),
     updateAssistant: useCallback((id, patch) => {
       setItems(prev => prev.map(it => (it.id === id && it.kind === "assistant" ? { ...it, ...patch } : it)));
+    }, []),
+    addCheck: useCallback(check => add({ kind: "check", check }), [add]),
+    updateCheck: useCallback((id, check) => {
+      setItems(prev => prev.map(it => (it.id === id && it.kind === "check" ? { ...it, check } : it)));
     }, []),
     setSaved: useCallback((id, m) => {
       setItems(prev => prev.map(it => (
@@ -186,7 +220,7 @@ export function turnView(ms: StoredMessage[]): AssistantView {
       // 結果は呼び出しと同じ順に保存されている。まだ結果の無い最初のカードに付ける
       const card = steps[steps.length - 1]?.tools.find(t => t.result === undefined);
       if (card) {
-        Object.assign(card, { result: m.content, error: m.tool_result?.error, sec: m.tool_result?.sec, decision: m.tool_result?.confirm ?? undefined, server: m.tool_result?.server || undefined, notice: m.tool_result?.notice || undefined, elided: elidedResult(m) || undefined });
+        Object.assign(card, { result: m.content, error: m.tool_result?.error, sec: m.tool_result?.sec, decision: m.tool_result?.confirm ?? undefined, server: m.tool_result?.server || undefined, notice: m.tool_result?.notice || undefined, allowedBy: m.tool_result?.allowed_by || undefined, elided: elidedResult(m) || undefined });
       }
     }
   }
@@ -214,6 +248,30 @@ export function withConfirm(steps: StepView[] | undefined, req: ConfirmRequest |
       return { ...t, confirm: req };
     }),
   }));
+}
+
+// withOutput は、実行中の呼び出しのカード(まだ結果の無い最初のカード)に、実行中の出力の最後の行を付ける(0077)。
+export function withOutput(steps: StepView[] | undefined, output: string): StepView[] | undefined {
+  if (!steps || !output) return steps;
+  let done = false;
+  return steps.map(s => ({
+    ...s,
+    tools: s.tools.map(t => {
+      if (done || t.result !== undefined) return t;
+      done = true;
+      return { ...t, output };
+    }),
+  }));
+}
+
+// LIVE_LINES は、実行中のカードの下に出す出力の行数(0077 の未決事項 1 の案)
+export const LIVE_LINES = 10;
+
+// lastLines は、届いた出力 text の最後の n 行。単独の CR(進み具合の棒を同じ行に描き直すコマンド)は「その行を描き直す」と読み、
+// 最後に描いた形だけを残す(0077 の決定事項 9)。最後の空行(出力が改行で終わる)は数えない
+export function lastLines(text: string, n: number): string {
+  const lines = text.replace(/\n$/, "").split("\n").map(line => line.slice(line.lastIndexOf("\r") + 1));
+  return lines.slice(-n).join("\n");
 }
 
 // processLabel は、ツールを使った送信の「答えまでの過程」の枠の見出し。秒数は送信から答えを書き始めるまでの時間で、
@@ -301,6 +359,12 @@ export function messageItems(messages: StoredMessage[], compactions: Compaction[
       continue;
     }
     flush();
+    if (m.check) {
+      // 返事のあとの確認(0078)。直しの回の返事は、この後ろに別の吹き出しで続く
+      out.push({ kind: "check", msgId: m.id, check: checkView(m) });
+      dividers(m);
+      continue;
+    }
     out.push({ kind: "user", text: m.content, files: m.files ?? undefined, msgId: m.id, createdAt: m.created_at, excluded: m.excluded });
     dividers(m);
   }

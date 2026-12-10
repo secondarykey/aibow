@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"uuid"
 
 	"github.com/secondarykey/aibow/config"
 	"github.com/secondarykey/aibow/format"
@@ -603,4 +604,55 @@ func noticesOf(evs []ChatEvent) []string {
 		}
 	}
 	return out
+}
+
+// ツールが実行中に書いた出力は tool_output で届き、結果(モデルに渡すもの)には入らない(0077)
+func TestToolOutputEvents(t *testing.T) {
+	talk := fakeTool{name: "talk", run: func(ctx context.Context, _ tool.Args) (string, error) {
+		w := tool.OutputOf(ctx)
+		if w == nil {
+			return "", errors.New("書き先が無い")
+		}
+		w("one\n")
+		w("") // 空は送らない
+		w("two\n")
+		return "done", nil
+	}}
+	g := &fakeGen{replies: []fakeReply{
+		{toolCalls: []format.ToolCall{toolCall("talk")}},
+		{content: "終わりました"},
+	}}
+	cs, _, c := newToolConversation(t, g, talk)
+
+	evs := send(t, cs, c, "話して")
+	var outs []string
+	var order []string
+	for _, ev := range evs {
+		if strings.HasPrefix(ev.Type, "tool_") {
+			order = append(order, ev.Type)
+		}
+		if ev.Type == "tool_output" {
+			outs = append(outs, ev.Text)
+		}
+	}
+	if strings.Join(order, ",") != "tool_start,tool_output,tool_output,tool_result" || strings.Join(outs, "") != "one\ntwo\n" {
+		t.Errorf("イベント: %v / %q", order, outs)
+	}
+	_, ms, _ := cs.Get(ctx, c.ID)
+	if roles(ms) != "user,assistant,tool,assistant" || ms[2].Content != "done" {
+		t.Errorf("結果は今までどおり: %s / %q", roles(ms), ms[2].Content)
+	}
+}
+
+// ツールが終わったあと(時間切れのあとも動いていたツールなど)に書いた分は、次のツールのカードに出さないよう捨てる
+func TestToolOutputStops(t *testing.T) {
+	var evs []ChatEvent
+	octx, stop := toolOutput(ctx, uuid.NewV7(), func(ev ChatEvent) { evs = append(evs, ev) })
+	w := tool.OutputOf(octx)
+	w("a")
+	stop()
+	w("b")
+	if len(evs) != 1 || evs[0].Type != "tool_output" || evs[0].Text != "a" {
+		t.Errorf("イベント: %+v", evs)
+	}
 }

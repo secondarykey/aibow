@@ -203,14 +203,49 @@ func (t runCommand) Run(ctx context.Context, args Args) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var out outputBuffer
-	cmd := shellCommand(f.Path, command)
+	text, code, err := runShell(ctx, f.Path, command)
+	if err != nil {
+		if ctx.Err() == nil {
+			return "", err
+		}
+		why := "停止されたため"
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			why = fmt.Sprintf("時間の上限(%d 秒)を超えたため", int(t.TimeLimit().Seconds()))
+		}
+		return "", fmt.Errorf("%s止めました。ここまでの出力:\n%s", why, text)
+	}
+	if text == "" {
+		text = "(出力なし)"
+	}
+	return fmt.Sprintf("%s\n(終了コード %d)", text, code), nil
+}
+
+// Shell は、フォルダ dir をカレントにして、run_command と同じシェル・時間の上限(120 秒)・出力の切り方でコマンドを動かす。
+// モデルのツール呼び出しではなく、アプリが決めたコマンドを動かすときに使う(返事のあとの go build・go test。0078)。
+//
+// 出力(長ければ先頭と末尾だけ)と終了コードを返す。0 以外の終了コードはエラーにしない(テストの失敗は結果)。
+// 時間切れ・停止のときは、ここまでの出力と ctx のエラー(context.DeadlineExceeded・context.Canceled)を返す。
+// 実行中の出力は、ctx の書き先(WithOutput)があれば run_command と同じく少しずつ渡す
+func Shell(ctx context.Context, dir, command string) (string, int, error) {
+	ctx, cancel := context.WithTimeout(ctx, commandTimeLimit)
+	defer cancel()
+	return runShell(ctx, dir, command)
+}
+
+// runShell は、フォルダ dir でコマンドを動かして、出力と終了コードを返す(run_command と Shell の中身)。
+// 止められたら(時間切れ・停止)、ここまでの出力と ctx.Err() を返す
+func runShell(ctx context.Context, dir, command string) (string, int, error) {
+	// 呼んだ側が書き先を渡していれば(画面のカード・MCP の進み具合の通知。0077)、実行中の出力も少しずつ渡す。
+	// 終わったら(止めたときも)渡すのをやめる。モデルに渡す結果は今までどおり out から作る
+	out := outputBuffer{live: newLiveOutput(OutputOf(ctx), liveInterval)}
+	defer out.live.close()
+	cmd := shellCommand(dir, command)
 	cmd.Stdin = nil                     // 標準入力は空(NUL / /dev/null)。入力待ちで止まらないように
 	cmd.Stdout, cmd.Stderr = &out, &out // 同じ書き先にすると、標準出力とエラー出力が出た順に1つにまとまる
 	cmd.WaitDelay = waitDelay
 	tree, err := proc.Start(cmd)
 	if err != nil {
-		return "", fmt.Errorf("コマンドを起動できません: %w", err)
+		return "", 0, fmt.Errorf("コマンドを起動できません: %w", err)
 	}
 	defer tree.Close()
 
@@ -222,11 +257,7 @@ func (t runCommand) Run(ctx context.Context, args Args) (string, error) {
 		// 時間切れか停止。シェルだけでなく、そこから起動された子プロセス(go test が起動したものなど)もまとめて止める
 		tree.Kill()
 		<-done
-		why := "停止されたため"
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			why = fmt.Sprintf("時間の上限(%d 秒)を超えたため", int(t.TimeLimit().Seconds()))
-		}
-		return "", fmt.Errorf("%s止めました。ここまでの出力:\n%s", why, out.String())
+		return out.String(), 0, ctx.Err()
 	}
 
 	code := 0
@@ -235,21 +266,18 @@ func (t runCommand) Run(ctx context.Context, args Args) (string, error) {
 	case errors.As(err, &exit):
 		code = exit.ExitCode() // 0 以外の終了コードは失敗ではなく結果(テストの失敗など)。モデルに読ませる
 	case err != nil && !errors.Is(err, exec.ErrWaitDelay):
-		return "", fmt.Errorf("コマンドを実行できません: %w", err)
+		return "", 0, fmt.Errorf("コマンドを実行できません: %w", err)
 	}
-	text := out.String()
-	if text == "" {
-		text = "(出力なし)"
-	}
-	return fmt.Sprintf("%s\n(終了コード %d)", text, code), nil
+	return out.String(), code, nil
 }
 
 // outputBuffer はコマンドの出力を受け取る。長い出力は先頭と末尾だけを残す(全部をメモリに溜めない)。
 type outputBuffer struct {
 	mu    sync.Mutex
 	head  []byte
-	tail  []byte // 末尾。outputTail の2倍を超えたら前を捨てる
-	total int    // 受け取ったバイト数
+	tail  []byte      // 末尾。outputTail の2倍を超えたら前を捨てる
+	total int         // 受け取ったバイト数
+	live  *liveOutput // 実行中の出力を渡す先(0077)。nil なら渡さない
 }
 
 func (o *outputBuffer) Write(p []byte) (int, error) {
@@ -266,6 +294,7 @@ func (o *outputBuffer) Write(p []byte) (int, error) {
 	if len(o.tail) > 2*outputTail {
 		o.tail = append(o.tail[:0], o.tail[len(o.tail)-outputTail:]...)
 	}
+	o.live.add(p)
 	return len(p), nil
 }
 

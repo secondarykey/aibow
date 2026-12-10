@@ -40,7 +40,8 @@ import { ChatService, isBrowser, me } from "../backend";
 import { canLogout, signedIn, signOut } from "./AccountSettings";
 import { sharedTooltip, showName } from "../directory";
 import type { KeyboardEvent } from "react";
-import { LuCheck, LuChevronDown, LuChevronRight, LuEye, LuEyeOff, LuFolderTree, LuList, LuMenu, LuPlus, LuSearch, LuServer, LuServerOff, LuSettings, LuShare2, LuShield, LuTrash2, LuUser } from "react-icons/lu";
+import { LuCheck, LuChevronDown, LuChevronRight, LuEye, LuEyeOff, LuFolderTree, LuList, LuMenu, LuPlus, LuSearch, LuServer, LuServerOff, LuSettings, LuShield, LuTrash2, LuUser } from "react-icons/lu";
+import { OwnMarks, ReceivedMark } from "./ConversationMarks";
 import { useMenuDismiss } from "./SplitButton";
 import { toggleMaximiseOnDoubleClick } from "./TitleBar";
 import type { Conversation, ConversationRef, SearchHit } from "../../bindings/github.com/secondarykey/aibow";
@@ -242,7 +243,7 @@ function ConversationListView({
           onDoubleClick={() => onStartRename(c.id)}
         >
           {title}
-          {c.share && <LuShare2 className="share-mark" title={c.share === "all" ? "全員に共有している" : "指定した人に共有している"} />}
+          <OwnMarks origin={c.origin} share={c.share} />
         </button>
         {inactiveBtn(it, disabled)}
         {generating && mark ? (
@@ -276,7 +277,7 @@ function ConversationListView({
       <li key={r.id} className={"conversation shared" + (r.id === markedId ? " current" : "")}>
         <button className="title" title={sharedTooltip(title, r)} onClick={() => onOpenShared(r.id)}>
           <span className="title-text">{title}</span>
-          <LuShare2 className="share-mark received" />
+          <ReceivedMark />
           <span className="shared-owner">{showName(r.owner_name, r.owner_display, true)}</span>
         </button>
         {inactiveBtn(it, false)}

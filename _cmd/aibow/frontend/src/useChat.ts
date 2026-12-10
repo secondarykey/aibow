@@ -43,7 +43,7 @@ export interface Chat {
 
 // onModelLoaded は、送信の前に Go が会話のモデルを読み直したときに呼ぶ(読み込んでいるモデルの表示を取り直す。0014 の 3)
 export function useChat(t: Transcript, setBusy: (b: Busy) => void, convs: Conversations, n: Notifier, onModelLoaded: () => Promise<unknown>): Chat {
-  const { addUser, addError, addAssistant, updateAssistant, setSaved, remove, reset, dropLastTurn } = t;
+  const { addUser, addError, addAssistant, updateAssistant, addCheck, updateCheck, setSaved, remove, reset, dropLastTurn } = t;
   const { current, draft, draftProfile, openCount, open, adopt, unadopt, flushSettings, reloadList, setUsage, reloadSettings } = convs;
   const { notify, dismissKey } = n;
   const [generatingId, setGeneratingId] = useState<string | null>(null);
@@ -77,7 +77,7 @@ export function useChat(t: Transcript, setBusy: (b: Busy) => void, convs: Conver
     if (!current) {
       viewing.current = null;
       reset([]);
-      if (live.current) live.current.itemId = null;
+      if (live.current) live.current.itemId = live.current.checkItemId = null;
       return;
     }
     const id = current.conversation.id;
@@ -87,7 +87,10 @@ export function useChat(t: Transcript, setBusy: (b: Busy) => void, convs: Conver
     const inLive = new Set(l && l.convId === id ? l.saved.map(m => m.id) : []);
     reset(messageItems((current.messages ?? []).filter(m => !inLive.has(m.id)), current.compactions ?? []));
     if (l) {
-      l.itemId = l.convId === id && current.generating ? addAssistant(l.view) : null;
+      // 返事のあとの確認(0078)の実行中は、生成中の吹き出しの代わりに実行中の確認のカードを足す
+      const here = l.convId === id && current.generating;
+      l.itemId = here && !l.check ? addAssistant(l.view) : null;
+      l.checkItemId = here && l.check ? addCheck(l.check) : null;
       l.userItemId = null;
     }
     // 最後の送信で届いたエラーを出し直す(生成中なら、生成中の吹き出しの後ろに)。見ていない間に終わった会話なら、一覧の印も消す
@@ -122,7 +125,7 @@ export function useChat(t: Transcript, setBusy: (b: Busy) => void, convs: Conver
     const errors: ErrorNote[] = [];
     runErrors.current[id] = errors; // 前の送信のエラーは、もう出し直さない
     const l: Live = {
-      convId: id, itemId: null, userItemId, thinkStart: 0, processStart: 0, saved: [], confirm: null,
+      convId: id, itemId: null, userItemId, thinkStart: 0, processStart: 0, saved: [], confirm: null, output: "", check: null, checkItemId: null,
       view: { generating: true, waiting: true, thinking: "", thinkLabel: "", content: "", summarizing: manual, summary: "" },
     };
     l.itemId = addAssistant(l.view);
@@ -134,7 +137,7 @@ export function useChat(t: Transcript, setBusy: (b: Busy) => void, convs: Conver
     const rs: RunState = {
       id, manual, userItemId, l, errors,
       userSaved: false, compacted: false, failed: false, ended: false, finish: () => {},
-      d: { live, viewing, addError, updateAssistant, setSaved, remove, open, reloadList, setUsage, setPrompts, setConfirmingId, notify, dismissKey, onModelLoaded },
+      d: { live, viewing, addError, updateAssistant, addAssistant, addCheck, updateCheck, setSaved, remove, open, reloadList, setUsage, setPrompts, setConfirmingId, notify, dismissKey, onModelLoaded },
     };
     const finished = new Promise<void>(resolve => (rs.finish = () => { rs.ended = true; resolve(); }));
     listener.current = ev => applyEvent(rs, ev);
@@ -176,7 +179,7 @@ export function useChat(t: Transcript, setBusy: (b: Busy) => void, convs: Conver
     setBusy("idle");
     reloadList().catch(() => {}); // タイトルと並び順(更新の新しい順)が変わる
     return { errors, userSaved: rs.userSaved };
-  }, [open, reloadList, setUsage, addError, addAssistant, updateAssistant, setSaved, remove, setBusy, notify, dismissKey, onModelLoaded]);
+  }, [open, reloadList, setUsage, addError, addAssistant, updateAssistant, addCheck, updateCheck, setSaved, remove, setBusy, notify, dismissKey, onModelLoaded]);
 
   const send = useCallback(async (text: string, files: FileCheck[]) => {
     if (controller.current || starting.current) return false;

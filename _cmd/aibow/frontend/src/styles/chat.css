@@ -190,6 +190,21 @@ footer.home .composer textarea { line-height: 1.5; min-height: calc(3 * 1.5em + 
 }
 .tool-body pre.tool-none { color: var(--muted); }
 .tool-card .spin { animation: spin 1s linear infinite; } /* @keyframes spin はトーストのものを使う */
+/* 実行中の出力の最後の行(0077)。カードの下に続けて、1枚のカードに見えるようにつなぐ。長い行は折り返さずに右を切る(10 行の高さを保つため) */
+.tool-card.has-live { margin-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.tool-live {
+  margin: 0 0 6px; padding: 4px 10px; border: 1px solid var(--border); border-top: none; border-radius: 0 0 6px 6px;
+  background: var(--code); color: var(--muted); white-space: pre; overflow: hidden; text-overflow: ellipsis;
+  font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; line-height: 1.4;
+}
+/* 返事のあとの確認(go build・go test。0078)のカード。返事の吹き出しの下に独立して置く(ツールのカードと同じ形で、地は吹き出しの色)。
+   通ったら状態を緑、落ちたら赤(枠は .tool-card.error)。落ちたまま止めたときは、そのことを赤で1行目に出す */
+.check-turn .tool-card { background: var(--panel); margin-bottom: 0; }
+.check-turn .tool-live { margin-bottom: 0; }
+.check-card .tool-tag { flex-shrink: 0; font-size: 11px; padding: 0 5px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted); }
+.check-card.ok .tool-status { color: var(--hl-add); }
+.check-card.skipped .tool-status { color: var(--muted); }
+.check-stopped { color: var(--error); font-weight: 600; }
 /* 確認待ち(書き換えるツールの実行前): 橙の枠。拒否したカードは状態を薄く出す */
 .tool-card.confirm { border-color: #d97706; }
 .tool-card.confirm .tool-status { color: #d97706; }

@@ -12,6 +12,7 @@ import (
 	"github.com/secondarykey/aibow/config"
 	"github.com/secondarykey/aibow/format"
 	"github.com/secondarykey/aibow/git"
+	"github.com/secondarykey/aibow/tool"
 )
 
 // gitIn は、テストの一時リポジトリで git を動かす。
@@ -270,24 +271,37 @@ func TestWorktreeConfirmDefaults(t *testing.T) {
 	}
 	conv, _, _ := cs.Get(ctx, c.ID)
 	set := conv.Settings
-	for name, want := range map[string]config.ToolPolicy{"write_file": config.ToolAllow, "edit_file": config.ToolAllow, "run_command": config.ToolAsk} {
-		if got := policy(set, name); got != want {
-			t.Errorf("worktree の会話の %s = %s, want %s", name, got, want)
+	// ツールの名前での扱いは、worktree でも「確認する」(0076 で、書き込む先で決める段 callPolicyOf に移した)
+	for _, name := range []string{"write_file", "edit_file", "run_command"} {
+		if got := policy(set, name); got != config.ToolAsk {
+			t.Errorf("worktree の会話の %s = %s, want ask", name, got)
+		}
+	}
+	// 呼び出しごと:メインのフォルダ(worktree)への書き込みは確認しない
+	call := func(set ConversationSettings, name string, args tool.Args) callPolicy {
+		return cs.callPolicyOf(ctx, c.ID, set, tool.Find(cs.toolsFor(set), name), args)
+	}
+	for _, name := range []string{"write_file", "edit_file"} {
+		if got := call(set, name, tool.Args{"path": "a.go"}); got.policy != config.ToolAllow || got.why == "" {
+			t.Errorf("worktree の中への %s = %+v, want allow と理由", name, got)
 		}
 	}
 	set.ToolPolicies = map[string]config.ToolPolicy{"write_file": config.ToolAsk}
-	if got := policy(set, "write_file"); got != config.ToolAsk {
-		t.Errorf("会話で確認するにした write_file = %s", got)
+	if got := call(set, "write_file", tool.Args{"path": "a.go"}); got.policy != config.ToolAsk {
+		t.Errorf("会話で確認するにした write_file = %s", got.policy)
 	}
 	set.ToolPolicies = nil
 	set.Worktree = false
-	if got := policy(set, "write_file"); got != config.ToolAsk {
-		t.Errorf("切り替えを外した write_file = %s", got)
+	if got := call(set, "write_file", tool.Args{"path": "a.go"}); got.policy != config.ToolAsk {
+		t.Errorf("切り替えを外した write_file = %s", got.policy)
 	}
 
 	plain := ConversationSettings{Workspace: workspaceFor(t, cs, t.TempDir()), Worktree: true}
 	if got := policy(plain, "write_file"); got != config.ToolAsk {
 		t.Errorf("リポジトリでないフォルダの write_file = %s", got)
+	}
+	if got := call(plain, "write_file", tool.Args{"path": "a.go"}); got.policy != config.ToolAsk {
+		t.Errorf("リポジトリでないフォルダへの write_file = %s(worktree を作れないので確認する)", got.policy)
 	}
 	if st := cs.WorktreeStateOf(ctx, c.ID, plain); st.Usable || !strings.Contains(st.Reason, "Git のリポジトリではありません") {
 		t.Errorf("リポジトリでないときの状態: %+v", st)

@@ -66,6 +66,9 @@
     期限を過ぎているかは `auth.Keys` が見る(`APIKeyOwner` は期限を返すだけ)。`SetDisabled` は印を付けるとき、その人のセッション・アプリ用のトークン・パスワードを決めるリンクを同じトランザクションで消す(API キーは残す)
   - 版 24: `profiles` の決まり(`rules` の JSON)の資料のフォルダ `$.folder` を、サーバーのワークスペース `$.workspace` に移す(0065)。列は変えない。
     ワークスペースを選んでいるプロファイルは `ProfilesUsingWorkspace`(`json_extract(rules, '$.workspace')`)で探す
+  - 版 25: `conversations` に、どこで作った会話か `origin`(空はアプリ・ブラウザ。`aibow-cli` は aibow-cli。0074)。`CreateConversation` でだけ書き、`UpdateConversation` では変えない
+  - 版 26: `messages` に `check_result`(アプリが go build・go test を動かした確認の発言の記録。JSON の `aibow.Check`。ふつうの発言は NULL。0078)。
+    確認の発言は role が user で、content はモデルに渡す文。本文の検索(`SearchMessages`)には出さない。列の名前を `check` にしないのは SQL の予約語のため
 - 会話の共有:ほかの人の会話を読むのは `ReadConversation` だけ(条件 `conversationShared` と管理者か)。書くメソッドは持ち主の行だけなので、共有された人も管理者も書き込めない。
   自分の会話を読むときは `share`(と1つ読むときは `ShareWith`)を入れる。共有された会話の一覧と `ReadConversation` には、見えている理由(`ToMe`・`Groups`)を
   `shareReasons` で別に読んで入れる(見えるかの判定は `conversationShared` のまま。0055)

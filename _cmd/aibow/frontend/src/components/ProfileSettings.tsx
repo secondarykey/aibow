@@ -26,6 +26,7 @@ import type { ToolPolicyChange } from "../../bindings/github.com/secondarykey/ai
 import { SaveBar, sameValue, useUnsaved, useUnsavedEntry } from "../unsaved";
 import { LuCopy, LuPlus } from "react-icons/lu";
 import { DeleteButton } from "./DeleteButton";
+import { CopyButton } from "./CopyButton";
 import { ChatService, isBrowser, me } from "../backend";
 import { countPeople, targetLabel, useDirectory, type Directory, type Target } from "../directory";
 import { PROFILE_WORDS, SharePicker } from "./SharePicker";
@@ -318,6 +319,7 @@ function ProfileEditor({ profile, info, distributed, models, servers, onChange, 
           onChange(p => ({ ...p, name: v }));
         }}
       />
+      <ProfileId id={profile.id} />
       <div className="profile-actions">
         {onSetDefault && <SetDefaultButton info={info} onClick={onSetDefault} />}
         {distributed ? (
@@ -505,6 +507,7 @@ function ReceivedProfile({ profile, info, models, onCopy, onSetDefault }: {
         <span className="profile-received-name">{profile.name}</span>
         {profile.owner_name && <span className="profile-owner" title="配布した人">{profile.owner_name}</span>}
       </div>
+      <ProfileId id={profile.id} />
       <div className="profile-actions">
         {onSetDefault && <SetDefaultButton info={info} received onClick={onSetDefault} />}
         <button type="button" className="with-icon" onClick={onCopy} title="値と決まりを複製して、自分のプロファイルを作成する(複製したものは変えられる)">
@@ -515,6 +518,17 @@ function ReceivedProfile({ profile, info, models, onCopy, onSetDefault }: {
         <ConversationSettingsForm settings={settings} models={models} lock={lock} onChange={() => {}} />
         <LimitsForm history={settings.history_tokens} reply={settings.reply_tokens} lock={lock} onChange={() => {}} />
       </fieldset>
+    </div>
+  );
+}
+
+// ProfileId は、プロファイルの ID とコピーのボタン(0075)。aibow-cli の --profile に名前の代わりに書くと、名前を変えても同じものを選べる。
+// 会話の設定の画面の会話の ID と同じく、ID は選びやすく(user-select: all)、コピーのボタンを横に置く
+function ProfileId({ id }: { id: string }) {
+  return (
+    <div className="profile-id" title="プロファイルの ID。aibow-cli の --profile に書くと、名前を変えても同じプロファイルを選べます">
+      ID <code>{id}</code>
+      <CopyButton text={id} />
     </div>
   );
 }

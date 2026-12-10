@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -280,7 +281,7 @@ func handler(t tool.Tool, wrote func(context.Context, string, tool.Args)) mcp.To
 			log.Infof("ツール %s: ユーザーが実行を認めました", def.Name)
 		}
 		start := time.Now()
-		text, err := run(ctx, t, args)
+		text, err := run(withProgress(ctx, req), t, args)
 		secs := time.Since(start).Seconds()
 		if err != nil {
 			log.Infof("ツール %s: 失敗しました(%.2f 秒): %v", def.Name, secs, err)
@@ -292,6 +293,33 @@ func handler(t tool.Tool, wrote func(context.Context, string, tool.Args)) mcp.To
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, nil
 	}
+}
+
+// withProgress は、クライアントがリクエストに progressToken(進み具合の札)を付けてきたら、
+// ツールの実行中の出力の書き先(tool.WithOutput)を ctx に入れ、渡された文を進み具合の通知(notifications/progress)で送る(0077)。
+//
+//	クライアント → tools/call(_meta.progressToken: "p1")
+//	サーバー     → notifications/progress(progressToken: "p1"・message: 出力の文・progress: ここまでのバイト数)… 何回か
+//	サーバー     ← 結果
+//
+// 札は呼んだ側が決めたもので、サーバーは同じ札を付けて返すだけ(どの呼び出しの知らせかを、クライアントが札で引く)。
+// 全体の量(total)は分からないので付けない。札が無ければ ctx をそのまま返す(通知は送らない。今までどおり)
+func withProgress(ctx context.Context, req *mcp.CallToolRequest) context.Context {
+	token := req.Params.GetProgressToken()
+	if token == nil || req.Session == nil {
+		return ctx
+	}
+	var mu sync.Mutex
+	var sent float64
+	return tool.WithOutput(ctx, func(text string) {
+		mu.Lock()
+		defer mu.Unlock()
+		sent += float64(len(text)) // progress は増え続ける決まり。量が分からないので、ここまでに送ったバイト数にする
+		err := req.Session.NotifyProgress(ctx, &mcp.ProgressNotificationParams{ProgressToken: token, Message: text, Progress: sent})
+		if err != nil {
+			log.Debugf("進み具合の通知を送れません: %v", err) // 結果は届くので、ツールは止めない
+		}
+	})
 }
 
 // TimeLimit は、ツール1回の実行の時間の上限(上限を自分で決めるツールはその値、ほかは 10 秒)。

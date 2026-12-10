@@ -47,6 +47,8 @@ import { SettingsView } from "./components/SettingsView";
 import { AdminView, canAdmin } from "./components/AdminView";
 import { ConversationSettingsView } from "./components/ConversationSettingsView";
 import { ReadView } from "./components/ReadView";
+import { AdminReadMark, OwnMarks, ReceivedMark } from "./components/ConversationMarks";
+import { sharedBanner, showName } from "./directory";
 import { WorktreeDiff } from "./components/WorktreeDiff";
 import { ChatInput } from "./components/ChatInput";
 import { useWorktree } from "./worktree";
@@ -169,14 +171,25 @@ export default function App() {
   );
 
   // タイトルバーに出す名前は一覧から取る(名前の変更や最初の送信で付いたタイトルが、すぐ反映されるように)
-  const convTitle = convs.list.find(c => c.id === currentId)?.title || "新しい会話";
-  const title = settingsOpen ? "設定" : adminOpen ? "管理" : showConvSettings ? "会話の設定" : convTitle;
+  const currentEntry = convs.list.find(c => c.id === currentId);
+  const convTitle = currentEntry?.title || "新しい会話";
+  // ほかの人の会話を読んでいる間は、その会話の名前を出す(会話の場所の出し分けと同じ順:設定 → 管理 → 読む → 会話の設定 → 会話)
+  const readTitle = reading ? reading.conversation.title || "新しい会話" : null;
+  const title = settingsOpen ? "設定" : adminOpen ? "管理" : readTitle ?? (showConvSettings ? "会話の設定" : convTitle);
+  // 名前の横の印は一覧の行と同じもの(ConversationMarks.tsx)。会話を出しているときだけ付ける
+  const titleMarks = settingsOpen || adminOpen ? null
+    : reading ? (reading.by_admin
+      ? <AdminReadMark title={`管理者として ${showName(reading.owner_name, reading.owner_display)} の会話を読んでいます(記録が残ります)`} />
+      : <ReceivedMark title={sharedBanner(reading)} />)
+    : showConvSettings || !currentEntry ? null
+    : <OwnMarks origin={currentEntry.origin} share={currentEntry.share} />;
 
   // ブラウザのタブの題名は、開いている会話の名前(タブが並んでも見分けられるように。0016 の 9-3)。
   // デスクトップのウィンドウの名前は Go が決める(タスクバーに出る。main.go)ので変えない
+  const tabTitle = readTitle ?? (currentId ? convTitle : null);
   useEffect(() => {
-    if (isBrowser) document.title = currentId ? `${convTitle} - AIBow` : "AIBow";
-  }, [currentId, convTitle]);
+    if (isBrowser) document.title = tabTitle ? `${tabTitle} - AIBow` : "AIBow";
+  }, [tabTitle]);
 
   // 見ていない会話の様子をトーストで知らせる(app/useConversationNotices.ts)
   useConversationNotices({ list: convs.list, toasts, onOpen, ended: chat.ended, confirmingId: chat.confirmingId, currentId });
@@ -427,7 +440,7 @@ export default function App() {
       )}
       <div className="workspace">
         {/* ブラウザにはブラウザのタイトルバーがあるので、ウィンドウのボタンのあるタイトルバーは出さない(0016 の 17) */}
-        {!isBrowser && <TitleBar title={title} />}
+        {!isBrowser && <TitleBar title={title} marks={titleMarks} />}
         <main>{content}</main>
       </div>
       {overlay && (

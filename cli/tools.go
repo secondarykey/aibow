@@ -40,6 +40,9 @@ type toolRules struct {
 	builtin  map[string]bool // 組み込みのツールの名前
 	servers  map[string]bool // ツールを全部使う MCP のサーバー
 	mcpTools map[string]bool // MCP のツール1つ(aibow の名前。<サーバー>__<ツール>)
+	// commands は、run_command のうち許したコマンドの頭(Bash(go test *) の go test *。0076 の決定事項 11)。
+	// Bash だけを書けば run_command 全部(builtin)で、こちらは見ない
+	commands []string
 }
 
 // resolveTools は、--allowedTools に書いた名前を、aibow のツール・MCP のサーバーにする。
@@ -57,7 +60,17 @@ func resolveTools(a Args, servers []string, warn func(string)) toolRules {
 
 // add は名前1つを読み、当たれば足す。当たらなければ false。
 // 見る順は、aibow の名前(サーバーの名前・組み込みのツール・<サーバー>__<ツール>)→ Claude Code の名前。
-func (r toolRules) add(name string, builtins, servers []string) bool {
+func (r *toolRules) add(name string, builtins, servers []string) bool {
+	if inner, ok := bashRule(name); ok {
+		rule, err := tool.NormalizeRule(inner)
+		if err != nil {
+			return false
+		}
+		if !slices.Contains(r.commands, rule) {
+			r.commands = append(r.commands, rule)
+		}
+		return true
+	}
 	if slices.Contains(servers, name) {
 		r.servers[name] = true
 		return true
@@ -90,6 +103,15 @@ func (r toolRules) add(name string, builtins, servers []string) bool {
 	return false
 }
 
+// bashRule は、name が Bash(<中身>) の形なら中身と true(Claude Code の許可のルールの書き方。Bash(go test *)・Bash(go test:*))。
+func bashRule(name string) (string, bool) {
+	inner, ok := strings.CutPrefix(name, "Bash(")
+	if !ok {
+		return "", false
+	}
+	return strings.CutSuffix(inner, ")")
+}
+
 // mcpToolName は、name が aibow の MCP のツールの名前(<サーバー>__<ツール>。mcp/client の ToolName)なら、その名前と true。
 func mcpToolName(name string, servers []string) (string, bool) {
 	for _, s := range servers {
@@ -111,9 +133,15 @@ func builtinNames() []string {
 
 // policy は、ツールの扱い。書いたツールは確認しない(allow)、書いていないツールは使わない(off)。
 // 確認を待つ(ask)は返さない:非対話なので、聞いても答える人がいないため(決定事項 8)。
+//
+// run_command を Bash(go test *) の形でだけ許したときは ask にする。呼び出しごとに、コマンドの頭が許したものに全部当たれば実行し、
+// 当たらなければ聞かずに断る(会話の仕組みの callPolicyOf が FixedTools.Commands で決める。0076 の決定事項 11)。
 func (r toolRules) policy(group, name string, confirmable bool) config.ToolPolicy {
 	if r.allowed(group, name, confirmable) {
 		return config.ToolAllow
+	}
+	if group == "" && name == "run_command" && len(r.commands) > 0 {
+		return config.ToolAsk
 	}
 	return config.ToolOff
 }

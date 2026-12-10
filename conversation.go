@@ -54,6 +54,8 @@ type Generator interface {
 //	content  : 答えの断片
 //	reply    : 返事を1件保存した(Reply)。ツールを使うと1回の送信で何件も保存する(呼び出しは Reply.ToolCalls)
 //	tool_start  : ツールの実行を始めた(ToolCall)
+//	tool_output : 実行中のツールの、前の回のあとに増えた出力(Text。run_command の出力・MCP のサーバーの進み具合の文。0077)。
+//	              見せるだけで、モデルに渡さず保存もしない。ツールは1つずつ実行するので、どのカードかは「結果の無いカード」で分かる
 //	tool_result : ツールの結果を保存した(Message。role tool の発言)
 //	summarizing : 要約を作り始めた(compact の summary。返事の前か「今すぐ要約」)
 //	summary  : 要約の断片
@@ -86,6 +88,11 @@ type ConfirmRequest struct {
 	ID      string          `json:"id"`      // 答えるときに渡す(古い確認への答えを取り違えないため)
 	Call    format.ToolCall `json:"call"`    // どの呼び出しか
 	Preview tool.Preview    `json:"preview"` // 何をするか(パス・上書きか・差分)
+	// ByHead は、「今後も同じ答えにする」がツールではなくコマンドの頭に効くか(run_command。0076 の決定事項 6)。
+	// Heads は、そのうちまだ許していない頭(カードに「go test で始まるコマンド」と書き、答えで覚える)。
+	// ByHead で Heads が空なら、区切れないコマンドなので「今後も同じ」は選べない(この1回だけ)
+	ByHead bool     `json:"by_head,omitempty"`
+	Heads  []string `json:"heads,omitempty"`
 }
 
 // ErrGenerating は、同じ人の別の送信の生成中に送信されたときのエラー(ほかの人の生成中は断らない。turns.go)。
@@ -136,12 +143,17 @@ type Conversations struct {
 
 	// fixed は、その回だけのツールの決まり(aibow-cli。SetFixedTools。0071)。nil なら会話の設定で決める
 	fixed *FixedTools
+	// origin は、ここで新しく作る会話の出どころ(Conversation.Origin。0074)。空はアプリ・ブラウザ。aibow-cli は OriginCLI にする(SetOrigin)
+	origin string
 }
 
 // pendingConfirm は答えを待っている確認1つ。
 type pendingConfirm struct {
-	id     string
-	tool   string // 確認しているツールの名前(これから先の扱いを会話の上書きに書くとき使う)
+	id   string
+	tool string // 確認しているツールの名前(これから先の扱いを会話の上書きに書くとき使う)
+	// byHead・heads は、これから先の扱いをツールではなくコマンドの頭に書くか・書く頭(run_command。0076)
+	byHead bool
+	heads  []string
 	req    ConfirmRequest
 	answer chan Confirmation
 }
@@ -237,11 +249,17 @@ func ids(ms []StoredMessage) []uuid.UUID {
 // 送信・メーター・今すぐ要約で、履歴を読んだところで通す。外したあとの並びで組(ユーザーの発言から次の発言の前まで)を数え直すので、
 // 「質問 → 壊れた図 → 直して → 直った図」から真ん中の2つを外すと、「質問」の組に「直った図」が続く。
 // 外すのは途中なので、そこから後ろは KV キャッシュが再利用できない(プロンプトの途中が変わるため)。
+// 返事のあとの確認(0078)のうち、通ったもの・確かめていないものも外す(モデルは知らなくてよく、プロンプトを増やさないため。決定事項 J)。
+// 落ちた確認は渡す(落ちたまま止めたものも、次の送信でモデルが読んで続けられるように。決定事項 K)
 func forModel(history []StoredMessage) []StoredMessage {
-	if !slices.ContainsFunc(history, func(m StoredMessage) bool { return m.Excluded }) {
+	if !slices.ContainsFunc(history, notForModel) {
 		return history
 	}
-	return slices.DeleteFunc(slices.Clone(history), func(m StoredMessage) bool { return m.Excluded })
+	return slices.DeleteFunc(slices.Clone(history), notForModel)
+}
+
+func notForModel(m StoredMessage) bool {
+	return m.Excluded || (m.Check != nil && !m.Check.Failed())
 }
 
 // SetExcluded は、吹き出し1つ分の発言を「モデルに渡さない」にする / 戻す(0011)。msg は吹き出しの中の発言のどれか。
@@ -421,6 +439,12 @@ func (cs *Conversations) Create(ctx context.Context, settings *ConversationSetti
 	return cs.CreateIn(ctx, uuid.UUID{}, settings)
 }
 
+// SetOrigin は、ここで新しく作る会話の出どころを決める(0074。aibow-cli が OriginCLI で呼ぶ)。
+// 続ける会話・複製した会話には効かない(出どころは作った側で決まる。決定事項 5)
+func (cs *Conversations) SetOrigin(origin string) {
+	cs.origin = origin
+}
+
 // CreateIn は、プロファイル profileID から新しい会話を作る(空なら新しい会話で最初に選ばれるプロファイル)。
 // 新しい会話の画面でプロファイルを選んだとき。しまったプロファイルからは作れない。ほかは Create と同じ。
 // CopyShared は、ほかの人の会話(共有された・管理者として読んだ)を写して、自分の会話にする(0018 の決定事項 2・26)。
@@ -490,7 +514,8 @@ func (cs *Conversations) CreateIn(ctx context.Context, profileID uuid.UUID, sett
 		s = settings.normalized()
 	}
 	s.profile = nil
-	s.WorkDir = "" // 前の作業フォルダは、新しい会話には書かない(ワークスペースを使う。0035)
+	s.WorkDir = ""       // 前の作業フォルダは、新しい会話には書かない(ワークスペースを使う。0035)
+	s.CommandRules = nil // コマンドの頭ごとの許可は、確認のカードで足すものなので、画面から来た値では作らない(0076)
 	if cs.noWorkDir {
 		s.Workspace, s.Worktree = "", false
 	}
@@ -514,6 +539,7 @@ func (cs *Conversations) CreateIn(ctx context.Context, profileID uuid.UUID, sett
 		ProfileID: p.ID,
 		CreatedAt: now,
 		UpdatedAt: now,
+		Origin:    cs.origin,
 	}
 	if err := cs.store.CreateConversation(ctx, c); err != nil {
 		return Conversation{}, fmt.Errorf("会話を作れません: %w", err)
@@ -575,6 +601,7 @@ func (cs *Conversations) UpdateSettings(ctx context.Context, id uuid.UUID, s Con
 		s.Workspace, s.Worktree = stored.Workspace, stored.Worktree // 決めも消しもしない(画面には空で見せているため)
 	}
 	s.WorktreeName = stored.WorktreeName // worktree の名前は SetWorktreeName だけで変える(画面の古い設定で、最初の送信で作った名前を消さない)
+	s.CommandRules = keptRules(stored.CommandRules, s.CommandRules)
 	if err := cs.keepWorktree(id, stored, &s); err != nil {
 		return err
 	}
@@ -682,9 +709,10 @@ func dropLastTurn(history []StoredMessage) ([]StoredMessage, []StoredMessage, er
 }
 
 // lastUserIndex は最後のユーザーの発言の位置。無ければ -1(compact.go の lastUser は無ければ 0)。
+// アプリが足した確認の発言(0078)は飛ばす。作り直す・送り直すは、直しの回と確認も含めた送信まるごと(2026-12-09、ユーザーと決めた。決定事項 R)
 func lastUserIndex(history []StoredMessage) int {
 	for i := len(history) - 1; i >= 0; i-- {
-		if history[i].Role == "user" {
+		if history[i].Role == "user" && history[i].Check == nil {
 			return i
 		}
 	}

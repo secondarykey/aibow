@@ -40,6 +40,12 @@ type Args struct {
 	KeyFile     string // --key-file(1行目が API キー)
 	Fingerprint string // --fingerprint(自己署名の証明書の SHA-256)
 
+	// 環境変数の代わりに書ける置き場所(0073)。空なら環境変数 → 既定(_cmd/aibow-cli の main が決める)
+	LogDir       string // --log-dir(AIBOW_LOG_DIR)
+	SettingsPath string // --settings(AIBOW_SETTINGS)
+	ConnPath     string // --connection(AIBOW_CONNECTION)
+	SessionsPath string // --sessions(AIBOW_CLI_SESSIONS)
+
 	MCPConfigs []string // --mcp-config(複数回書ける)
 	// AllowedTools は --allowedTools に書いた名前(, と空白で分けたもの)。AllowedSet は1回でも書いたか(空でも書けば「何も許さない」)
 	AllowedTools []string
@@ -59,6 +65,9 @@ type Args struct {
 	Version    bool
 	Help       bool
 	NoSave     bool
+	// ListProfiles・ListModels は、送らずにプロファイル・モデルの一覧を出して終わる(--list-profiles・--list-models。0075)
+	ListProfiles bool
+	ListModels   bool
 	// NoArgs は引数が1つも無かったか(端末から起動したら、使い方を出して終える。prompt.go)
 	NoArgs bool
 	// Resume は --resume で続ける会話の ID(書かなければゼロ)
@@ -85,6 +94,7 @@ func IsUsage(err error) bool {
 // 値を取る引数。--名前=値 と --名前 値 の両方を受け付ける
 var valueFlags = map[string]bool{
 	"--server": true, "--key-file": true, "--fingerprint": true,
+	"--log-dir": true, "--settings": true, "--connection": true, "--sessions": true,
 	"--mcp-config": true, "--allowedTools": true, "--allowed-tools": true, "--add-dir": true,
 	"--output-format": true, "--model": true, "--profile": true,
 	"--system-prompt": true, "--append-system-prompt": true, "--resume": true, "-r": true,
@@ -132,6 +142,12 @@ func Parse(argv []string) (Args, error) {
 		case "--no-save":
 			a.NoSave = true
 			continue
+		case "--list-profiles":
+			a.ListProfiles = true
+			continue
+		case "--list-models":
+			a.ListModels = true
+			continue
 		case "--continue", "-c":
 			a.Continue = true
 			continue
@@ -172,6 +188,14 @@ func (a *Args) set(name, value string) error {
 		a.KeyFile = value
 	case "--fingerprint":
 		a.Fingerprint = value
+	case "--log-dir":
+		a.LogDir = value
+	case "--settings":
+		a.SettingsPath = value
+	case "--connection":
+		a.ConnPath = value
+	case "--sessions":
+		a.SessionsPath = value
 	case "--mcp-config":
 		a.MCPConfigs = append(a.MCPConfigs, value)
 	case "--allowedTools", "--allowed-tools":
@@ -200,8 +224,19 @@ func (a *Args) set(name, value string) error {
 }
 
 // splitNames は --allowedTools の値を、, と空白で分ける(claude と同じく、どちらで区切ってもよい)。
+//
+// かっこの中(Bash(go test *) のコマンドの頭。0076)は分けない。
 func splitNames(v string) []string {
-	return strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' })
+	depth := 0
+	return strings.FieldsFunc(v, func(r rune) bool {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			depth = max(0, depth-1)
+		}
+		return depth == 0 && (r == ',' || r == ' ' || r == '\t' || r == '\n')
+	})
 }
 
 // setPrompt は名前の無い引数から依頼の文を決める。無いか - なら標準入力から読む。
@@ -231,6 +266,9 @@ func (a *Args) check() error {
 	if a.NoSave && a.Continue {
 		return usagef("--continue と --no-save は一緒に使えません(続けた分を残さないと、次に続けたときに抜けるため)")
 	}
+	if a.ListProfiles && a.ListModels {
+		return usagef("--list-profiles と --list-models は一緒に使えません(1回に1つの一覧を出します)")
+	}
 	if a.Continue && a.Resume != (uuid.UUID{}) {
 		return usagef("--continue と --resume は一緒に使えません(続ける会話はどちらか1つで決めてください)")
 	}
@@ -251,13 +289,19 @@ aibow-server につないで、エージェントに1回の依頼をさせ、答
   --add-dir <パス>             ファイルのツールで扱うフォルダ(何回も書けます。最初のものがメイン)
   --output-format <形>         text(既定)・json・stream-json
   --model <名前>               使うモデル
-  --profile <名前>             使うプロファイル
+  --profile <名前か ID>        使うプロファイル
   --system-prompt <文>         システムプロンプトを置き換える
   --append-system-prompt <文>  システムプロンプトの後ろに足す
   --no-thinking                思考させない
   --no-save                    会話を aibow-server に残さない
   --resume <会話の ID>         残した会話を続ける
   -c, --continue               このフォルダで最後に残した会話を続ける(無ければ新しい会話)
+  --list-profiles              使えるプロファイルの ID と名前を出す(依頼の文は要りません)
+  --list-models                使えるモデルの ID と名前を出す(依頼の文は要りません)
   --verbose                    ログを詳しくして、標準エラーにも出す
+  --log-dir <フォルダ>         ログを書くフォルダ(AIBOW_LOG_DIR と同じ)
+  --settings <パス>            読む settings.json(AIBOW_SETTINGS と同じ)
+  --connection <パス>          読む connection.json(AIBOW_CONNECTION と同じ)
+  --sessions <パス>            --continue で続ける会話の記録(AIBOW_CLI_SESSIONS と同じ)
   --version                    バージョンを出す
 `

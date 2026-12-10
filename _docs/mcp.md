@@ -35,6 +35,7 @@ aibow ── tools/call ──────→ 結果(content)が返る → ツ�
 | `mcp/client/client.go` | サーバーの起動のしかた(`ServerConfig`)と、サーバーを起動・停止してツールを渡す係(`Manager`)。子プロセスの後片付け(`treeTransport`) |
 | `mcp/client/remote.go` | サーバーのツールを `tool.Tool` として見せる(`remoteTool`)。`tools/call` の結果を文章にする・長い結果を切る |
 | `mcp/client/log.go` | 送受信したメッセージとサーバーのエラー出力を、1行ずつログに出す |
+| `mcp/client/progress.go` | 進み具合の通知を、札で引いたツールの実行中の出力の書き先に渡す(0077。下の「進み具合の通知」) |
 | `mcp/client/client_test.go` | テスト。SDK でテスト用のサーバーを作り、プロセスを起動せずにつなぐ(`NewInMemoryTransports`)。本物の子プロセスは、テストの実行ファイル自身をサーバーとして起動して確かめる |
 | `config/settings.go` | 設定ファイル `settings.json` の読み込み(`mcpServers`) |
 | `config/mcp.go` | 画面から足した MCP のサーバー `mcp.json` の読み書き(`MCPFile`)・settings.json との合わせ方(`MergeMCPServers`)・画面で変えたものを `Manager` に流す係(`MCPConfig`)・貼った JSON の読み取り(0034) |
@@ -135,6 +136,11 @@ MCP のツールだけでなく、組み込みのツール(aibow の中で動く
 **その回だけの決まり**(`Conversations.SetFixedTools`。aibow-cli。0071 の決定事項 19):渡したときは 1〜3 を見ず、渡した決まり(`--allowedTools` から作った「確認しない / 使わない」)で決める(0 はそのまま効く)。
 使う MCP のサーバー(`usableServers`)とフォルダ(`toolFolders`・`workDir`)も、会話の設定ではなく渡したもの(`--mcp-config`・`--add-dir`)にする。
 会話の設定に書かないので、続けるときもその回の引数で決まる。`tools.json` の形で渡さないのは、グループの「使わない」がツールごとの扱いより強く、「組み込みは使わない、ただし `read_file` は確認しない」を書けないため
+
+`Bash(go test *)` のように頭を書いたときは、`run_command` を「確認する」にして頭を `FixedTools.Commands` に渡す。呼び出しごとに、区切った頭が全部当たれば実行し、当たらなければ聞く人がいないので聞かずに断る(0076)。
+
+**呼び出しの中身で下げる段**(0076。`callPolicyOf`):上で「確認する」になった呼び出しだけを、書き込む先(worktree の中への `write_file`・`edit_file`)・コマンドの頭(`run_command`。確認のカードで許した頭・worktree の会話の `go build`・`go vet`・`go test`)で「確認しない」に下げる。
+会話の上書きで「確認する」を選んだ `write_file`・`edit_file` は下げない。頭ごとの許可は会話の設定の `command_rules`(ツールの名前ごとの `tool_policies` とは別の欄)。MCP のツールは下げない(引数の形が分からないため)。詳しくは [tools.md](tools.md) の「呼び出しの中身で確認を決める」
 
 扱いを決めるのは `policyOf`(`toolPolicy` の中身)。ツールの実体が無くても(起動していない MCP のサーバーのツールでも)決められるよう、グループ・名前・書き換えるツールかで受け取り、どこで決まったか(プロファイル / 会話 / PC / 決まりの既定)も返す。
 会話の設定の画面は、これを `ToolStates` で受け取って出す(画面で同じ判断を書き直さない。0009)
@@ -312,6 +318,7 @@ The following MCP servers have provided instructions for how to use their tools 
     エラー(`のエラー -32601 Method not found`)・ツールの失敗(`の結果(ツールが失敗した)`)・確認を求める答え(`input_required`)を添える。通知は id なしで method だけ
   - Debug:JSON そのもの(1行 400 文字まで)。ツールの定義の一覧やファイルの中身で Info のログが埋まらないよう、こちらに分けた。
     aibow-server は `-debug`(または server.json の `logLevel: "debug"`)で出る。テスト(`go test -v`)では全部出る
+- 進み具合の通知(`notifications/progress`。0077)は、要約の行も Debug にする(実行中のコマンドの出力を 0.5 秒ごとに運ぶので、Info に出すとログが埋まるため)
 - サーバーのエラー出力(`MCP <名前> (stderr) …`)
 - MCP のツールの定義で、プロンプトが何トークン長くなるか(`ツール: 組み込み N 個 + MCP M 個。…約 K トークン長くなります`)と、名前が重なって出さなかったツール
 
@@ -441,6 +448,27 @@ aibow [ 会話の仕組み ] ⇄ MCP(メモリ内のつなぎ方。SDK の NewIn
 - 時間の上限は、サーバーの上限(10 秒・`run_command` は 120 秒。`server.TimeLimit`)に 5 秒足したもの(サーバーの「上限を超えた」の結果を受け取るため)
 - 送受信のメッセージは `MCP 組み込み → #3 tools/call write_file` / `MCP 組み込み ← #3 tools/call write_file の結果` としてログ(Info)に出る(JSON の中身は Debug)。サーバーのログ(`ツール write_file: ユーザーに確認を求めます` など)は同じプロセスなので、aibow のログにそのまま出る
 - つなげなかったときは、ログに Error を出して `tool` パッケージのツールを直接呼ぶ(予備。この場合は今までどおり呼ぶ前に確認する)。`SetLocalTools` をしない(aibow をライブラリとして使う・テスト)ときも直接呼ぶ
+
+### 進み具合の通知(実行中の出力を運ぶ。0077)
+
+`run_command` の実行中の出力を、MCP の**進み具合の通知**(`notifications/progress`)で運んで画面に流す。
+呼ぶ側がリクエストの `_meta` に札(`progressToken`)を付け、サーバーがその札を付けて途中の知らせを送り返す仕組み。
+
+```
+aibow → tools/call(_meta.progressToken: "aibow-7")
+aibow ← notifications/progress(progressToken: "aibow-7"・message: 出力の文・progress: ここまでのバイト数)… 0.5 秒に1回まで
+aibow ← 結果(今までと同じ)
+```
+
+- **サーバー**(`mcp/server` の `withProgress`):札があれば、ツールの出力の書き先(`tool.WithOutput`)を ctx に入れ、渡された文を `ServerSession.NotifyProgress` で送る。
+  `progress` はここまでに送ったバイト数(増え続ける決まり)、`total` は分からないので付けない。札が無ければ送らない(今までどおり)。
+  aibow-mcp も同じなので、Claude Code などが札を付けて呼べば通知が届く
+- **クライアント**(`mcp/client/progress.go`):呼ぶ側の ctx に書き先があるときだけ、呼び出しごとに札(`aibow-<番号>`。プロセスの中で重ならない)を付ける。
+  届いた通知は `ClientOptions.ProgressNotificationHandler` で受け、札で引いた書き先に `message` を渡す。結果が届いたら札を捨てる(遅れて届いた通知は捨てる)。
+  `message` の無い、数だけの通知は渡さない(数の見せ方は作っていない)。`mcp.json` のサーバーのツールにも札を付けるので、ほかのサーバーが送ってくる文も同じく流れる
+- 札を文字列にするのは、数にすると JSON で届き直したときに float64 になり、表を引く型がずれるため
+- 通知は SDK が受けた順に1つずつ処理するので順番は崩れないが、結果(答え)は通知の処理を待たずに届く。結果のすぐ前の通知は捨てられることがある(すぐに結果が届くので困らない)
+- サーバーのワークスペースの MCP の API(0067。`JSONResponse: true`)は今のまま。そこで動くのはファイルのツールだけで、途中の出力が無い
 
 ### aibow-server のサーバーのワークスペースにつなぐ(0067)
 

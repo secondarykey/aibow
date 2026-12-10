@@ -295,6 +295,17 @@ ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0;
 UPDATE profiles SET rules = json_remove(json_set(rules, '$.workspace', json_extract(rules, '$.folder')), '$.folder')
 WHERE json_extract(rules, '$.folder') IS NOT NULL;
 `,
+	// 版 25: 会話をどこで作ったか(0074)。空はアプリ・ブラウザ(今ある会話もこれ)、aibow-cli は aibow-cli で作った会話。
+	// 作るときにだけ書く。設定(settings の JSON)に入れないのは、設定は画面から書き換えるもので、作ったときの事実とは違うため
+	`
+ALTER TABLE conversations ADD COLUMN origin TEXT NOT NULL DEFAULT '';
+`,
+	// 版 26: アプリが go build・go test を動かした確認の発言(0078)。role は user で、content はモデルに渡す文。
+	// どのコマンドか・通ったか・終了コード・秒数・何回目かは JSON(aibow.Check)。ふつうの発言は NULL。
+	// 列の名前を check にしないのは、CHECK が SQL の予約語(表の制約)のため
+	`
+ALTER TABLE messages ADD COLUMN check_result TEXT;
+`,
 }
 
 func migrate(db *sql.DB) error {

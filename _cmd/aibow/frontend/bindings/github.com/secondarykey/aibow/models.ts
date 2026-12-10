@@ -37,6 +37,8 @@ export interface AppSettings {
  * 	content  : 答えの断片
  * 	reply    : 返事を1件保存した(Reply)。ツールを使うと1回の送信で何件も保存する(呼び出しは Reply.ToolCalls)
  * 	tool_start  : ツールの実行を始めた(ToolCall)
+ * 	tool_output : 実行中のツールの、前の回のあとに増えた出力(Text。run_command の出力・MCP のサーバーの進み具合の文。0077)。
+ * 	              見せるだけで、モデルに渡さず保存もしない。ツールは1つずつ実行するので、どのカードかは「結果の無いカード」で分かる
  * 	tool_result : ツールの結果を保存した(Message。role tool の発言)
  * 	summarizing : 要約を作り始めた(compact の summary。返事の前か「今すぐ要約」)
  * 	summary  : 要約の断片
@@ -74,6 +76,51 @@ export interface ChatEvent {
     "compact"?: CompactInfo | null;
     "tool_call"?: format$0.ToolCall | null;
     "confirm"?: ConfirmRequest | null;
+}
+
+/**
+ * Check は、確認1回の記録(StoredMessage.Check。決定事項 H)。
+ */
+export interface Check {
+    /**
+     * 動かしたコマンド
+     */
+    "command": string;
+
+    /**
+     * 通った(終了コードが 0)
+     */
+    "passed": boolean;
+
+    /**
+     * 終了コード(時間切れ・起動できなかったときは -1)
+     */
+    "code": number;
+
+    /**
+     * かかった秒数
+     */
+    "sec": number;
+
+    /**
+     * 1回の送信の中で何回目の確認か(1〜maxChecks)
+     */
+    "round": number;
+
+    /**
+     * 時間の上限(120 秒)で止めた
+     */
+    "timeout"?: boolean;
+
+    /**
+     * Skipped は、go が見つからないため確かめていない(決定事項 G。直しても通らないので、モデルには渡さずに止める)
+     */
+    "skipped"?: boolean;
+
+    /**
+     * Stopped は、落ちたまま止めた(直しの上限。決定事項 K。画面のカードの1行目に出す)
+     */
+    "stopped"?: boolean;
 }
 
 /**
@@ -240,6 +287,14 @@ export interface ConfirmRequest {
      * 何をするか(パス・上書きか・差分)
      */
     "preview": tool$0.Preview;
+
+    /**
+     * ByHead は、「今後も同じ答えにする」がツールではなくコマンドの頭に効くか(run_command。0076 の決定事項 6)。
+     * Heads は、そのうちまだ許していない頭(カードに「go test で始まるコマンド」と書き、答えで覚える)。
+     * ByHead で Heads が空なら、区切れないコマンドなので「今後も同じ」は選べない(この1回だけ)
+     */
+    "by_head"?: boolean;
+    "heads"?: string[] | null;
 }
 
 /**
@@ -269,6 +324,12 @@ export interface Confirmation {
      * カードの記録から、どの範囲で答えたかが分かるように、答えと一緒に保存する
      */
     "for_reply"?: boolean;
+
+    /**
+     * Heads は、run_command で「今後も同じ」が効いたコマンドの頭(go test など。0076)。Remember はツールではなく、この頭に効いた。
+     * 頭ごとに off にしたものを聞かずに断ったときも、どの頭に当たったかを入れる
+     */
+    "heads"?: string[] | null;
 }
 
 /**
@@ -289,6 +350,11 @@ export interface Conversation {
     "profile_id": uuid$0.UUID;
     "created_at": string;
     "updated_at": string;
+
+    /**
+     * Origin は、どこで作った会話か(0074)。空はアプリ・ブラウザ、OriginCLI は aibow-cli。作るときにだけ書き、UpdateConversation では変わらない
+     */
+    "origin"?: string;
 
     /**
      * 共有(0018 の 11-2)。Share は共有の範囲(ShareNone 非公開 / ShareAll 全員 / ShareUsers 指定した人。プロファイルと同じ値)、
@@ -449,6 +515,13 @@ export interface ConversationSettings {
      * 画面(会話の設定の画面の「ツール」)で変えるのは、使う(on)/ 使わない(off)だけ
      */
     "tool_policies"?: { [_ in string]?: config$0.ToolPolicy } | null;
+
+    /**
+     * CommandRules は、この会話で run_command のコマンドの頭ごとに決めた扱い(許可の文字列 `go test *` → allow / off。0076)。
+     * 確認のカードの「今後も同じ答えにする」の「この会話の間」で足す(SetCommandRules)。ツールの名前ごとの ToolPolicies とは別の欄にする
+     * (run_command を全部許すのではなく、頭が当たるコマンドだけを許すため)。会話の設定の画面では消すだけ(足せない)
+     */
+    "command_rules"?: { [_ in string]?: config$0.ToolPolicy } | null;
 }
 
 /**
@@ -901,6 +974,13 @@ export interface StoredMessage {
      * モデルに渡すときに、テキストのファイルは発言の文の前に展開する(files.go の withFiles)
      */
     "files"?: File[] | null;
+
+    /**
+     * Check は、返事のあとにアプリが go build・go test を動かした確認の記録(0078。check.go)。確認の発言だけに付く(role は user)。
+     * Content はモデルに渡す文(落ちたとき)か、コマンドの出力(通ったとき)。画面は吹き出しではなく確認のカードで出す。
+     * 通った・確かめていない確認はモデルに渡さない(forModel)
+     */
+    "check"?: Check | null;
     "created_at": string;
 }
 
@@ -953,6 +1033,12 @@ export interface ToolResult {
      * worktree を作ったこと・本体のコミットしていない変更や Git に入っていないものは入らないこと(0039)
      */
     "notice"?: string;
+
+    /**
+     * AllowedBy は、確認するはずのツールを確認せずに実行した理由(画面のカードに1行出す。モデルには渡さない。0076)。
+     * 「worktree の中なので確認しませんでした」「go test はこの会話で許しています」など。確認しなかった理由が無ければ空
+     */
+    "allowed_by"?: string;
 }
 
 /**

@@ -6,7 +6,7 @@
 - 関係する仕様: [0014-profiles.md](features/0014-profiles.md)(プロファイル。値は写し、決まりは参照)・[0018-sharing.md](features/0018-sharing.md)(守らせられる場所・使えないモデル)・
   [0024-server-tools.md](features/0024-server-tools.md)(管理者のツールの禁止)・[0031-users-ui.md](features/0031-users-ui.md)(グループ)・[0033-usage.md](features/0033-usage.md)(使用量の記録)・
   [0059-distributed-profile-new.md](features/0059-distributed-profile-new.md)(配るプロファイル)・[0060-disable-key-and-user.md](features/0060-disable-key-and-user.md)(API キー・利用者を止める)
-- 関係する検討メモ: [backlog.md](backlog.md) の「共有の再検討(アプリからの閲覧・プロジェクトの概念)」「aibow-server の中央の制御の残り」「確認のカードの「今後も同じ」が何に効くか分かりにくい(コマンドごとの許可)」
+- 関係する検討メモ: [backlog.md](backlog.md) の「共有の再検討(アプリからの閲覧・プロジェクトの概念)」「aibow-server の中央の制御の残り」。コマンドごとの許可は [0076](features/0076-confirm-by-call.md)(許可の書き方 `go test *` をパターンでも使える形にした)
 
 ## きっかけ
 
