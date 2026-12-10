@@ -5,8 +5,8 @@
 // どの値を使い、いつ書き換えるかは、分ける前の run の中と同じ。
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { ChatEvent, ConfirmRequest, StoredMessage } from "../bindings/github.com/secondarykey/aibow";
-import { LIVE_LINES, lastLines, thinkLabel, toolCount, turnView, withConfirm, withOutput } from "./transcript";
-import type { AssistantView, Transcript } from "./transcript";
+import { LIVE_LINES, checkView, lastLines, thinkLabel, toolCount, turnView, withConfirm, withOutput } from "./transcript";
+import type { AssistantView, CheckView, Transcript } from "./transcript";
 import type { Conversations } from "./useConversations";
 import type { Notifier } from "./toast";
 import { errorMessage } from "./errors";
@@ -38,6 +38,10 @@ export interface Live {
   confirm: ConfirmRequest | null;
   // output は、実行中のツールの出力(tool_output で届いた分の末尾。0077)。結果が届いたら空にする。保存しない
   output: string;
+  // check は、実行中の返事のあとの確認(0078)。check_start から check_result までの間だけ。checkItemId はそのカードの表示の id
+  // (その会話を表示していなければ null)。確認の間は生成中の吹き出しは無く(itemId は null)、直しの回は新しい吹き出しで始める
+  check: CheckView | null;
+  checkItemId: number | null;
 }
 
 // RunDeps は、イベントの処理が使う useChat の中のもの(表示を変える関数・state を変える関数・ref)。run が送信ごとに組む
@@ -46,6 +50,9 @@ export interface RunDeps {
   viewing: MutableRefObject<string | null>; // 表示している会話の ID
   addError: Transcript["addError"];
   updateAssistant: Transcript["updateAssistant"];
+  addAssistant: Transcript["addAssistant"];
+  addCheck: Transcript["addCheck"];
+  updateCheck: Transcript["updateCheck"];
   setSaved: Transcript["setSaved"];
   remove: Transcript["remove"];
   open: Conversations["open"];
@@ -167,6 +174,10 @@ export function applyEvent(rs: RunState, ev: ChatEvent) {
       return onToolOutput(rs, ev);
     case "tool_result":
       return onToolResult(rs, ev);
+    case "check_start":
+      return onCheckStart(rs, ev);
+    case "check_result":
+      return onCheckResult(rs, ev);
     case "error":
       // caution は、理由と対処を書いた断り(管理者が使えないようにしたモデル、など。0018 の決定事項 13)。赤ではなく注意で出す
       showError(rs, ev.error ?? "", ev.caution);
@@ -191,8 +202,11 @@ export function applyEvent(rs: RunState, ev: ChatEvent) {
 }
 
 function onDone(rs: RunState) {
-  const { d } = rs;
+  const { d, l } = rs;
   d.setConfirmingId(null);
+  // 確認の途中で止めた(確認の結果は保存されない)。実行中のカードを消す
+  if (l.check && l.checkItemId !== null) d.remove(l.checkItemId);
+  l.check = null;
   // 会話のモデルを読み込めずに終わったとき(使えないモデルなど)は、出したままの「読み込み中…」を消す(読み込めたら model で置き換え済み)
   if (rs.failed) d.dismissKey("model");
   done(rs);
@@ -261,9 +275,47 @@ const liveMax = 8000;
 
 function onToolOutput(rs: RunState, ev: ChatEvent) {
   const { l } = rs;
+  if (l.check) return onCheckOutput(rs, ev);
   // 実行中のツールの出力(go test の出力など。0077)。届くたびに、実行中のカードの下の枠を最後の数行で入れ替える
   l.output = (l.output + (ev.text ?? "")).slice(-liveMax);
   show(rs, { steps: withOutput(turnView(l.saved).steps, lastLines(l.output, LIVE_LINES)) });
+}
+
+// ---- 返事のあとの確認(0078)-----------------------------------------------------------------
+
+// onCheckStart: モデルが答え終わり、アプリが go build・go test を動かし始めた。
+// ここまでの吹き出しを保存された内容で書き終え(done と同じ)、その下に実行中の確認のカードを出す
+function onCheckStart(rs: RunState, ev: ChatEvent) {
+  const { l, d } = rs;
+  done(rs);
+  l.saved = []; // 書き終えた分は保存済み(開き直したときは、保存された発言の側に出る)
+  l.itemId = null;
+  l.output = "";
+  l.check = { command: ev.text ?? "", running: true };
+  l.checkItemId = d.viewing.current === rs.id ? d.addCheck(l.check) : null;
+}
+
+function onCheckOutput(rs: RunState, ev: ChatEvent) {
+  const { l, d } = rs;
+  l.output = (l.output + (ev.text ?? "")).slice(-liveMax);
+  l.check = { ...l.check!, output: lastLines(l.output, LIVE_LINES) };
+  if (l.checkItemId !== null) d.updateCheck(l.checkItemId, l.check);
+}
+
+// onCheckResult: 確認の結果を保存した。落ちて直させるなら、新しい吹き出しで直しの回を書き始める。
+// 通った・確かめていない・落ちたまま止めたときは、このあと done が来る
+function onCheckResult(rs: RunState, ev: ChatEvent) {
+  const { l, d } = rs;
+  if (!ev.message?.check) return;
+  const view = checkView(ev.message);
+  if (l.checkItemId !== null) d.updateCheck(l.checkItemId, view);
+  l.check = null;
+  l.checkItemId = null;
+  l.output = "";
+  if (view.passed || view.skipped || view.stopped) return;
+  l.view = { generating: true, waiting: true, thinking: "", thinkLabel: "", content: "" };
+  l.processStart = performance.now();
+  l.itemId = d.viewing.current === rs.id ? d.addAssistant(l.view) : null;
 }
 
 function onThinking(rs: RunState, ev: ChatEvent) {

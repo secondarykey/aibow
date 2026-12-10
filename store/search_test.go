@@ -150,3 +150,28 @@ func TestSearchMessagesLimit(t *testing.T) {
 		t.Errorf("上限なし(既定の %d): %d 件", aibow.SearchLimit, len(got))
 	}
 }
+
+// 確認の発言(版 26。0078)は、記録が読み書きでき、本文の検索には当たらない(ユーザーが書いた質問ではないため)
+func TestCheckMessage(t *testing.T) {
+	s, _ := openTemp(t)
+	c := newConv(t, s, time.Now())
+	q := addMsg(t, s, ctx, c.ID, "user", "テストを直して", "")
+	check := aibow.StoredMessage{ID: uuid.NewV7(), ConversationID: c.ID, Role: "user", Content: "The check failed. --- FAIL: TestAdd",
+		Check: &aibow.Check{Command: "go build ./... && go test ./...", Code: 1, Sec: 2.5, Round: 3, Stopped: true}, CreatedAt: time.Now()}
+	if err := s.AddMessage(ctx, check); err != nil {
+		t.Fatal(err)
+	}
+	_, ms, err := s.Conversation(ctx, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ms) != 2 || ms[0].Check != nil || ms[1].Check == nil || *ms[1].Check != *check.Check {
+		t.Fatalf("確認の記録: %+v", ms)
+	}
+	if hits := search(t, s, ctx, aibow.SearchQuery{Text: "TestAdd"}); len(hits) != 0 {
+		t.Errorf("確認の発言が検索に当たりました: %v", hitIDs(hits))
+	}
+	if hits := search(t, s, ctx, aibow.SearchQuery{Text: "直して"}); !slices.Equal(hitIDs(hits), []uuid.UUID{q.ID}) {
+		t.Errorf("ふつうの発言が当たりません: %v", hitIDs(hits))
+	}
+}

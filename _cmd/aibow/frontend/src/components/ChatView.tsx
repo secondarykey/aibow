@@ -9,6 +9,7 @@ import { compactionSize, compactionStats, lastIndex } from "../transcript";
 import type { AssistantView, Item } from "../transcript";
 import { RenderedText } from "./RenderedText";
 import { ToolCard } from "./ToolCard";
+import { CheckCard } from "./CheckCard";
 import { useStickToBottom } from "../stickToBottom";
 import { QUESTION_ATTR, usePinnedQuestion } from "../pinnedQuestion";
 import { MESSAGE_ATTR, THINKING_ATTR, useSearchJump } from "../searchJump";
@@ -238,6 +239,18 @@ const ChatItem = memo(function ChatItem({ item: it, index: i, faded, editing, la
       );
     case "divider":
       return <Divider compaction={it.compaction} />;
+    case "check":
+      // 返事のあとの確認(0078)。実行中は、生成中の吹き出しが無いので、ここに停止ボタンを出す
+      return (
+        <div className="check-turn">
+          <CheckCard check={it.check} />
+          {it.check.running && (
+            <div className="stop-row">
+              <StopButton label="停止" onStop={actions.stop} />
+            </div>
+          )}
+        </div>
+      );
     case "assistant":
       return (
         <AssistantMessage
